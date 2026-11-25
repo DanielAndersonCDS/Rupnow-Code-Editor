@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Rupnow
+GenericName=Code Editor
+Comment=Light, fast editor for Rust, C and Python with one-button run
+Exec=@BIN@ %F
+Icon=rupnow
+Terminal=false
+Categories=Development;IDE;TextEditor;
+MimeType=text/x-rust;text/x-csrc;text/x-chdr;text/x-python;text/plain;
+StartupWMClass=rupnow

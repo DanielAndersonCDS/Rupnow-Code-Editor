@@ -1,0 +1,22 @@
+[package]
+name = "rupnow"
+version = "0.1.0"
+edition = "2021"
+description = "Rupnow - a light, fast code editor for Rust, C and Python with one-button run"
+license = "MIT"
+
+[dependencies]
+# x11 + wayland are needed for Linux windows; they are harmless on Windows.
+eframe = { version = "=0.29.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
