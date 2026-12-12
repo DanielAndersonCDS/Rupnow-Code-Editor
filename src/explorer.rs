@@ -98,6 +98,10 @@ fn tree_ui(ui: &mut egui::Ui, dir: &Path, cache: &mut HashMap<PathBuf, Vec<Entry
             let color = match Lang::from_path(&e.path) {
                 Lang::Rust => p[PEACH],
                 Lang::C => p[BLUE],
+                Lang::Cpp => p[SAPPHIRE],
+                Lang::Markdown => p[TEAL],
+                Lang::HolyC => p[PINK],
+                Lang::Data => p[SKY],
                 Lang::Python => p[YELLOW],
                 Lang::Text => p[TEXT],
             };
@@ -136,7 +140,7 @@ impl App {
             return;
         };
         let mut open: Option<PathBuf> = None;
-        let active = self.docs.get(self.active).and_then(|d| d.path.clone());
+        let active = self.docs.get(self.cur()).and_then(|d| d.path.clone());
         egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
             tree_ui(ui, &root, &mut self.tree_cache, &mut open, active.as_deref(), &p);
         });

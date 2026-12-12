@@ -1,9 +1,9 @@
 # Rupnow
 
-A light, fast code editor for **Rust, C and Python** with a **one-button Run**. Written in Rust (egui),
+A light, fast code editor for **Rust, C, C++, HolyC, Python and Markdown** (plus data/config files) with a **one-button Run**. Written in Rust (egui),
 Catppuccin Mocha by default, built on the code from your DevRust and Diadochi projects.
 
-## One button, three languages
+## One button, four languages (plus Markdown)
 
 Press **F5** (or the green Run button). Rupnow looks at the file you are editing:
 
@@ -11,6 +11,8 @@ Press **F5** (or the green Run button). Rupnow looks at the file you are editing
 |---|---|
 | **Rust** | inside a Cargo project: `cargo build`, then runs the binary. A lone `.rs` file: `rustc`, then runs it. |
 | **C** | `gcc` (or `cc`/`clang`) with `-Wall -Wextra`, `-lm` added for you, then runs it. Prompts without a newline show up immediately. |
+| **C++** | `g++` (or `c++`/`clang++`), `-std=gnu++17` by default (change in Customize > C++), same flags and unbuffered prompts as C. |
+| **HolyC** | `hcc` from [holyc-lang](https://github.com/Jamesbarford/holyc-lang) (Linux/macOS). Tools > Install HolyC compiler (experimental) downloads and builds it for you. |
 | **Python** | makes a private `.venv`, finds what you `import`, `pip install`s anything missing, then runs. |
 
 Also: **Ctrl+B** build only, **F6** check only (no run), **Shift+F5** stop. Output streams live, and
@@ -26,6 +28,32 @@ also installs `python3-venv` for you if needed.
 
 > Heads up: a *typo* in an import name is installed from PyPI like any other name. Every install is printed
 > in the console, and you can switch the whole thing off in Customize > Python.
+
+## Markdown
+
+`.md` files get their own highlighting (headings, **bold**, *italics*, `code`, links, lists, quotes, fenced blocks) and a
+**live preview** panel on the right. **F5** toggles it. Snippets: `code`, `link`, `img`, `table`, `task` + Tab.
+
+## Vim keybindings (Neovim-style)
+
+Turn on in View > Vim keybindings (or right-click the editor, or Customize). The status bar shows the mode.
+**Esc** or **Ctrl+[** leaves insert mode.
+
+| | |
+|---|---|
+| Modes | Normal, Insert, Visual (`v`), Visual-line (`V`), command line (`:` and `/`) |
+| Motions | `h j k l`, `w W b B e E`, `0 ^ $`, `gg G` (`50G`), `{ }`, `%`, `f F t T ; ,`, `n N`, `Ctrl-d/u`, all with counts |
+| Operators | `d c y > <` with motions or objects: `dd cc yy >>`, `dw d$ 3dd`, `ciw`, `di(` `da"` `yi{`, `dap`-style `iw aw i( a( i{ i[ i" i'` |
+| Other | `x X D C s S Y r ~ J p P u Ctrl-r o O i a I A`, `:w :q :wq :x :q! :42`, `/text` |
+| Not yet | `.` repeat, macros, named registers, marks, `:s` |
+
+Yanks also go to the system clipboard. Mouse clicks and arrow keys still work in Normal mode.
+
+## Editor colors, the easy way
+
+**Right-click any code**: the menu shows the color of the exact token under the pointer (keyword, string, function...)
+with a picker, plus *All editor colors...* which opens a window with a **live preview** (Rust, C, C++, Python, Markdown),
+the theme (Mocha/Macchiato/Frappe/Latte), the background shade, and a picker for every token. Changes apply instantly and are saved.
 
 ## Autofill (Settings > Editor > Autofill, on by default)
 
@@ -60,6 +88,61 @@ Windows: Rupnow is built as a GUI program, so double-clicking `rupnow.exe` opens
 run hidden too). If it ever crashes, the reason is in `%APPDATA%\Rupnow\crash.log`.
 Linux: launching from the app menu never shows a terminal. Starting it from a terminal (`rupnow file.c`) detaches
 immediately and frees the terminal; use `rupnow --foreground` to keep it attached for debugging.
+
+## Git, built in
+
+Open the **Git** tab in the side panel (`Ctrl+Shift+G`). If Git is missing there is an **Install Git** button
+(winget on Windows, your package manager on Linux). Then:
+
+- **No repository yet?** *Initialize repository* (also writes a starter `.gitignore`), or paste a URL and *Clone*.
+- **Branch** switcher, *Fetch / Pull / Push* (the first push sets the upstream for you), create a new branch.
+- **Staged / Changes** lists with one-click stage, unstage and **diff** (colored); click a name to open the file.
+- **Commit** or **Commit all**; if Git does not know who you are, a small form saves your name and email once.
+- The status bar shows `git: branch ↑ahead ↓behind *changes`. Network calls run in the background and never ask for a
+  password on a hidden terminal (credential helpers such as Git Credential Manager still work).
+
+## Plan your project (notes in Markdown)
+
+The **Plan** tab (side panel) keeps you organized without leaving the editor:
+
+- **Open PLAN.md** (created from a template: Goal, Next steps, Done, Notes), **NOTES.md**, or **New dated note** (`notes/YYYY-MM-DD.md`).
+- **Add a next step...** appends `- [ ] your step` to PLAN.md. Tick the checkbox in the panel to complete it.
+- In the Markdown preview, **click a `[ ]` checkbox** to toggle it in the file.
+- **TODO / FIXME scanner** lists every `TODO`, `FIXME` and `HACK` comment in the project; click one to jump to it.
+
+## Two files at once (split view)
+
+`Ctrl+\` opens a second editor pane next to the current one, so you can keep two files (or two projects)
+visible while you work. Drag the divider to resize the panes; each pane scrolls and edits independently.
+The tab of the file in the second pane is tinted, and the second pane's header has a `×` to close it.
+`Ctrl+S` and the other editor shortcuts act on the pane you last clicked in.
+
+## Flowcharts from your code
+
+`Ctrl+Shift+F` (Tools > Flowchart of this file) draws a flowchart for the function under the cursor:
+decisions, loops, branches and returns. Works for Rust, C, C++, HolyC and Python. Click a box to jump to its line;
+pick another function from the list; **Copy Mermaid** / **Export Mermaid (.md)** for GitHub and docs, or **Export SVG**.
+It reads the structure of your code heuristically (no compiler involved), so unusual constructs may look simplified.
+
+## Make it yours: themes, backgrounds, icon, every part of the UI
+
+**View > Interface studio** (also in Customize):
+
+- **Colors of every part**: window and menu bars, side panels, editor background, text, buttons (normal / hover / pressed),
+  borders, the Run and Stop buttons, line numbers, plus the accent color. Syntax colors live under *Editor colors* (or right-click code).
+- **Layout**: spacing, border width, corner rounding, interface scale, font sizes, line height.
+- **Background image** (PNG or JPEG): cover / contain / stretch, strength and panel opacity so it shows through the panels.
+- **App icon**: pick your own PNG/JPEG for the window and taskbar. (The `.exe` file icon and the Linux launcher icon come
+  from `assets/icon.ico` / `assets/icon.png` when you build or install.)
+- **Export / import**: *Export theme...* saves your look (colors, fonts, background, spacing), *Export all settings...* saves everything
+  except the open folder. Files are plain JSON (any file name). *Import...* merges a theme or settings file; unknown keys are ignored,
+  and a bad file changes nothing. *Copy theme JSON* puts it on the clipboard.
+
+## Data files, `.in` input files and more
+
+`.in .out .ans .json .toml .yaml .yml .ini .cfg .conf .csv .tsv .log` open with data highlighting (comments, strings, numbers,
+`key = value`, `[sections]`). Practice-problem style: put **`name.in` next to `name.c`** (or `input.txt`) and F5 feeds it to the
+program's stdin automatically (the console shows `stdin <- name.in`). Turn off in Customize > Toolchains.
 
 ## Compilers: installed for you, and updatable
 
@@ -106,7 +189,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 
 `F5` run · `Ctrl+B` build · `F6` check · `Shift+F5` stop · `Ctrl+S` save · `Ctrl+Shift+S` save as ·
 `Ctrl+O` open file · `Ctrl+Shift+O` open folder · `Ctrl+P` quick open · `Ctrl+N` new · `Ctrl+W` close tab ·
-`Ctrl+PgUp/PgDn` switch tab · `Ctrl+/` toggle comment · `Tab`/`Shift+Tab` indent/dedent · `Ctrl+Shift+E` explorer ·
+`Ctrl+\` split view · `Ctrl+PgUp/PgDn` switch tab · drag a selection past the edge to auto-scroll · `Ctrl+/` toggle comment · `Tab`/`Shift+Tab` indent/dedent · `Ctrl+Shift+E` explorer ·
 `Tab` snippet / next blank · `Ctrl+,` customize · `Ctrl +/-/0` zoom
 
 ## Notes and limits
@@ -115,6 +198,6 @@ cargo build --release --target x86_64-pc-windows-gnu
   `xdg-desktop-portal-gtk`, or open files with `rupnow path/to/file` and `Ctrl+P`.
 - The console is a pipe, not a terminal: programs that need a real TTY (curses, colour auto-detection) won't behave
   as in a terminal. Rust's `print!` without `flush()` is held back by Rust itself.
-- Not yet: find/replace, multi-cursor, LSP/autocomplete, split panes, git. Good next steps.
+- Not yet: find/replace, multi-cursor, LSP/autocomplete. Good next steps.
 - Config: `~/.config/Rupnow/settings.json` (Windows: `%APPDATA%\Rupnow`). Shared Python env and downloaded
   toolchains: `~/.local/share/Rupnow` (Windows: `%LOCALAPPDATA%\Rupnow`).

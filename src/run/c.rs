@@ -2,6 +2,7 @@
 use super::exec::Mode;
 use super::{tools, Diag, Job, Kind, Level, Runner};
 use crate::settings;
+use crate::syntax::Lang;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -58,12 +59,13 @@ fn unbuf_header() -> Option<PathBuf> {
 
 pub fn run(job: &Job, r: &Runner) -> (bool, Option<i32>) {
     let s = &job.s;
-    if job.file.extension().and_then(|e| e.to_str()) == Some("h") {
-        r.say(Level::Err, "A header can't be compiled on its own: open a .c file.");
+    let cpp = job.lang == Lang::Cpp;
+    if matches!(job.file.extension().and_then(|e| e.to_str()), Some("h") | Some("hpp") | Some("hh") | Some("hxx")) {
+        r.say(Level::Err, "A header can't be compiled on its own: open a source file (.c / .cpp).");
         return (false, None);
     }
-    let Some(cc) = tools::find_c(&s.c_compiler) else {
-        r.say(Level::Fail, "No C compiler found. Use Tools > Install missing toolchains.");
+    let Some(cc) = tools::find_cc(if cpp { &s.cpp_compiler } else { &s.c_compiler }, cpp) else {
+        r.say(Level::Fail, if cpp { "No C++ compiler (g++) found. Use Tools > Install missing toolchains." } else { "No C compiler found. Use Tools > Install missing toolchains." });
         r.say(Level::Info, "Linux: sudo apt install build-essential   Windows: install MinGW-w64/Dev-C++ or set the path in Customize > C");
         return (false, None);
     };
@@ -75,7 +77,7 @@ pub fn run(job: &Job, r: &Runner) -> (bool, Option<i32>) {
     let dir = job.file.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
     let file_name = job.file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
 
-    let mut args: Vec<String> = vec![format!("-std={}", s.c_std), "-Wall".into(), "-Wextra".into(), "-fdiagnostics-color=never".into()];
+    let mut args: Vec<String> = vec![format!("-std={}", if cpp { &s.cpp_std } else { &s.c_std }), "-Wall".into(), "-Wextra".into(), "-fdiagnostics-color=never".into()];
     if s.c_debug {
         args.push("-g".into());
     }
@@ -103,6 +105,9 @@ pub fn run(job: &Job, r: &Runner) -> (bool, Option<i32>) {
         }
         if cfg!(windows) {
             args.push("-static-libgcc".into());
+            if cpp {
+                args.push("-static-libstdc++".into());
+            }
         }
     }
 

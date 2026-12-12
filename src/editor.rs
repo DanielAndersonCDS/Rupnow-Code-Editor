@@ -3,10 +3,21 @@ use crate::doc::Doc;
 use crate::run::Diag;
 use crate::settings::Settings;
 use crate::snippets;
-use crate::syntax::{highlight, Lang};
+use crate::syntax::{highlight, kind_at, Lang};
+use crate::vim::{Mode, Outcome};
 use crate::theme::*;
 use eframe::egui::{self, text::CCursor, text::CCursorRange, Color32, FontId, Key, Modifiers};
 use std::collections::HashMap;
+
+/// Things the editor asks the app to do (Vim `:w`/`:q`, the colour menu).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum EditorAction {
+    Save,
+    Quit,
+    ForceQuit,
+    SaveQuit,
+    OpenColors,
+}
 
 // ───────── text helpers (char index <-> byte index) ─────────
 fn byte_at(text: &str, ci: usize) -> usize {
@@ -99,7 +110,7 @@ fn is_word(c: char) -> bool {
 
 /// Auto-closing brackets and quotes. In C it also adds the `;` after struct/enum/typedef/initializer braces.
 fn autopair(text: &str, a: usize, b: usize, ch: char, lang: Lang) -> Option<Edit> {
-    if lang == Lang::Text {
+    if matches!(lang, Lang::Text | Lang::Markdown | Lang::Data) {
         return None;
     }
     let (ba, bb) = (byte_at(text, a), byte_at(text, b));
@@ -140,22 +151,22 @@ fn autopair(text: &str, a: usize, b: usize, ch: char, lang: Lang) -> Option<Edit
             if !next_ok {
                 return None;
             }
-            if ch == '{' && lang == Lang::C {
+            if ch == '{' && lang.is_c_family() {
                 let ls = text[..ba].rfind('\n').map(|x| x + 1).unwrap_or(0);
                 let line = text[ls..ba].trim();
                 let words: Vec<&str> = line.split_whitespace().collect();
-                let kw = |w: Option<&&str>| matches!(w.copied(), Some("struct") | Some("union") | Some("enum"));
+                let kw = |w: Option<&&str>| matches!(w.copied(), Some("struct") | Some("union") | Some("enum") | Some("class"));
                 if words.first() == Some(&"typedef") && kw(words.get(1)) && words.len() <= 3 {
                     // typedef struct {  ->  typedef struct { } Name;   (Tab selects Name)
                     return Some(Edit { from: a, to: a, ins: "{} Name;".to_string(), cursor: a + 1, stop: Some((a + 3, 4)) });
                 }
-                if (kw(words.first()) && words.len() == 2) || line.ends_with('=') {
+                if (kw(words.first()) && words.len() >= 2 && !line.contains('(')) || line.ends_with('=') {
                     return Some(Edit { from: a, to: a, ins: "{};".to_string(), cursor: a + 1, stop: None });
                 }
             }
             Some(Edit { from: a, to: a, ins: format!("{ch}{closer}"), cursor: a + 1, stop: None })
         }
-        '<' if lang == Lang::C && sel.is_empty() => {
+        '<' if lang.is_c_family() && sel.is_empty() => {
             let ls = text[..ba].rfind('\n').map(|x| x + 1).unwrap_or(0);
             if text[ls..ba].trim() == "#include" {
                 Some(Edit { from: a, to: a, ins: "<>".to_string(), cursor: a + 1, stop: None })
@@ -169,7 +180,7 @@ fn autopair(text: &str, a: usize, b: usize, ch: char, lang: Lang) -> Option<Edit
 
 /// Backspace between an empty pair `()` `[]` `{}` `""` `''` removes both.
 fn backspace_pair(text: &str, a: usize, b: usize, lang: Lang) -> Option<Edit> {
-    if lang == Lang::Text || a != b || a == 0 {
+    if matches!(lang, Lang::Text | Lang::Markdown | Lang::Data) || a != b || a == 0 {
         return None;
     }
     let ba = byte_at(text, a);
@@ -228,14 +239,14 @@ fn tab_smart(doc: &mut Doc, s: &Settings, a: usize, b: usize) -> Option<(usize, 
 }
 
 /// Auto-close, Tab / Shift+Tab, Enter (auto-indent) and Ctrl+/ — applied before the TextEdit sees the keys.
-fn keys(ui: &egui::Ui, doc: &mut Doc, s: &Settings, id: egui::Id) {
+fn keys_inner(ui: &egui::Ui, doc: &mut Doc, s: &Settings, id: egui::Id) {
     if !ui.memory(|m| m.has_focus(id)) {
         return;
     }
     let lang = doc.lang;
 
     // ── auto-close pairs and Backspace-deletes-the-pair ──
-    if s.autofill && lang != Lang::Text {
+    if s.autofill && !matches!(lang, Lang::Text | Lang::Markdown | Lang::Data) {
         let typed: Option<char> = ui.input(|i| {
             let mut it = i.events.iter().filter_map(|e| match e {
                 egui::Event::Text(t) if t.chars().count() == 1 => t.chars().next(),
@@ -351,7 +362,101 @@ fn keys(ui: &egui::Ui, doc: &mut Doc, s: &Settings, id: egui::Id) {
     st.store(ui.ctx(), id);
 }
 
-pub fn show(ui: &mut egui::Ui, doc: &mut Doc, s: &Settings, diags: &[Diag], jump: &mut Option<(usize, usize)>) {
+/// Keys that Vim's Normal/Visual/Command modes take over (text typed, Esc, Enter, Backspace, Ctrl-R/D/U).
+fn vim_event_keys(e: &egui::Event) -> Vec<String> {
+    match e {
+        egui::Event::Text(t) => t.chars().map(|c| c.to_string()).collect(),
+        egui::Event::Key { key, pressed: true, modifiers, .. } => {
+            let k = match (*key, modifiers.command) {
+                (Key::Escape, false) => "Esc",
+                (Key::Enter, false) => "Enter",
+                (Key::Backspace, false) => "BS",
+                (Key::OpenBracket, true) => "Esc",
+                (Key::R, true) => "C-r",
+                (Key::D, true) => "C-d",
+                (Key::U, true) => "C-u",
+                _ => return Vec::new(),
+            };
+            vec![k.to_string()]
+        }
+        _ => Vec::new(),
+    }
+}
+
+/// Vim mode. Returns None to let the normal editing keys run (Insert mode),
+/// or Some(follow) when Vim handled this frame (follow = caret index to scroll to).
+fn vim_keys(ui: &egui::Ui, doc: &mut Doc, s: &Settings, id: egui::Id, acts: &mut Vec<EditorAction>) -> Option<Option<usize>> {
+    let mut st = egui::TextEdit::load_state(ui.ctx(), id)?;
+    let r = st.cursor.char_range()?;
+    let (sec, pri) = (r.secondary.index, r.primary.index);
+
+    if doc.vim.mode == Mode::Insert {
+        let esc = ui.input_mut(|i| {
+            let a = i.consume_key(Modifiers::NONE, Key::Escape);
+            let b = i.consume_key(Modifiers::COMMAND, Key::OpenBracket);
+            a || b
+        });
+        if !esc {
+            return None;
+        }
+        doc.vim.leave_insert(&doc.text, pri);
+        let (a, b) = doc.vim.display(&doc.text);
+        doc.vim.last_range = (a, b);
+        st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
+        st.store(ui.ctx(), id);
+        return Some(Some(b));
+    }
+
+    if (sec, pri) != doc.vim.last_range {
+        doc.vim.sync_external(pri); // mouse click or arrow keys moved the caret
+    }
+    let evs: Vec<egui::Event> = ui.input(|i| i.events.clone());
+    let keys: Vec<String> = evs.iter().flat_map(vim_event_keys).collect();
+    if keys.is_empty() {
+        return Some(None);
+    }
+    ui.input_mut(|i| i.events.retain(|e| vim_event_keys(e).is_empty()));
+
+    let mut res = Outcome::default();
+    for k in &keys {
+        let o = doc.vim.feed(&mut doc.text, k, s.tab_width);
+        res.merge(o);
+    }
+    if res.changed {
+        doc.dirty = true;
+        doc.stops.clear();
+    }
+    if let Some(c) = res.copy.take() {
+        ui.ctx().copy_text(c);
+    }
+    if res.save && res.quit {
+        acts.push(EditorAction::SaveQuit);
+    } else if res.save {
+        acts.push(EditorAction::Save);
+    } else if res.quit {
+        acts.push(if res.force_quit { EditorAction::ForceQuit } else { EditorAction::Quit });
+    }
+    let (a, b) = doc.vim.display(&doc.text);
+    doc.vim.last_range = (a, b);
+    st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(a), CCursor::new(b))));
+    st.store(ui.ctx(), id);
+    Some(Some(b))
+}
+
+fn keys(ui: &egui::Ui, doc: &mut Doc, s: &Settings, id: egui::Id, acts: &mut Vec<EditorAction>) -> Option<usize> {
+    if !ui.memory(|m| m.has_focus(id)) {
+        return None;
+    }
+    if s.vim_mode {
+        if let Some(follow) = vim_keys(ui, doc, s, id, acts) {
+            return follow;
+        }
+    }
+    keys_inner(ui, doc, s, id);
+    None
+}
+
+pub fn show(ui: &mut egui::Ui, doc: &mut Doc, s: &mut Settings, diags: &[Diag], jump: &mut Option<(usize, usize)>, acts: &mut Vec<EditorAction>) {
     let p = pal(s.flavor);
     let id = doc.editor_id();
     let font = FontId::new(s.font_size, egui::FontFamily::Monospace);
@@ -360,7 +465,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Doc, s: &Settings, diags: &[Diag], jump
     let plain = p[TEXT];
     let acc = s.accent_color(&p);
     let lang = doc.lang;
-    keys(ui, doc, s, id);
+    let mut follow = keys(ui, doc, &*s, id, acts);
 
     let mut scroll_to: Option<usize> = None;
     if let Some((l, c)) = jump.take() {
@@ -393,12 +498,26 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Doc, s: &Settings, diags: &[Diag], jump
     let nlines = doc.text.bytes().filter(|b| *b == b'\n').count() + 1;
     let w = nlines.to_string().len().max(2);
     let cur_line = doc.cur.0;
-    let (gutter, hl_line) = (s.show_gutter, s.highlight_line);
+    let (gutter, hl_line, vim_on) = (s.show_gutter, s.highlight_line, s.vim_mode);
+    let gutter_col = s.uc("gutter", p[S2]);
     let h = ui.available_height();
+    let view = ui.available_rect_before_wrap();
     let mut changed = false;
     let mut new_cur = doc.cur;
+
+    // Dragging a selection past the edge scrolls the view: the previous frame measured how far
+    // the pointer is outside, and we apply it to the scroll offset now.
+    let (sx, sy) = doc.scroll;
+    let (ax, ay) = std::mem::take(&mut doc.auto);
+    let mut sa = egui::ScrollArea::both().auto_shrink([false, false]);
+    if ax != 0.0 || ay != 0.0 {
+        sa = sa.scroll_offset(egui::vec2((sx + ax).max(0.0), (sy + ay).max(0.0)));
+    }
+    let mut new_auto = (0.0f32, 0.0f32);
+    let mut new_scroll = doc.scroll;
+
     ui.push_id(doc.id, |ui| {
-        egui::ScrollArea::both().auto_shrink([false, false]).show(ui, |ui| {
+        let res = sa.show(ui, |ui| {
             ui.horizontal_top(|ui| {
                 if gutter {
                     let mut job = egui::text::LayoutJob::default();
@@ -407,7 +526,7 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Doc, s: &Settings, diags: &[Diag], jump
                             Some(2) => p[RED],
                             Some(_) => p[YELLOW],
                             None if n == cur_line => p[SUB0],
-                            None => p[S2],
+                            None => gutter_col,
                         };
                         let t = if n < nlines { format!("{n:>w$}\n") } else { format!("{n:>w$}") };
                         job.append(&t, 0.0, egui::TextFormat { font_id: font.clone(), color, line_height: Some(lh), ..Default::default() });
@@ -427,6 +546,12 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Doc, s: &Settings, diags: &[Diag], jump
                     .min_size(egui::vec2(0.0, h))
                     .layouter(&mut layouter)
                     .show(ui);
+                if vim_on {
+                    // keep Esc inside the editor (Vim needs it) instead of dropping focus
+                    ui.memory_mut(|m| {
+                        m.set_focus_lock_filter(id, egui::EventFilter { tab: true, horizontal_arrows: true, vertical_arrows: true, escape: true })
+                    });
+                }
                 if out.response.changed() {
                     changed = true;
                 }
@@ -443,10 +568,75 @@ pub fn show(ui: &mut egui::Ui, doc: &mut Doc, s: &Settings, diags: &[Diag], jump
                     let c = out.galley.from_ccursor(CCursor::new(ci));
                     let r = out.galley.pos_from_cursor(&c).translate(out.galley_pos.to_vec2());
                     ui.scroll_to_rect(r.expand2(egui::vec2(0.0, r.height() * 5.0)), Some(egui::Align::Center));
+                } else if let Some(ci) = follow.take() {
+                    // Vim moved the caret: scroll just enough to keep it visible
+                    let c = out.galley.from_ccursor(CCursor::new(ci));
+                    let r = out.galley.pos_from_cursor(&c).translate(out.galley_pos.to_vec2());
+                    ui.scroll_to_rect(r.expand2(egui::vec2(0.0, r.height() * 2.0)), None);
                 }
+                if out.response.dragged() {
+                    if let Some(pos) = ui.input(|i| i.pointer.latest_pos()) {
+                        let m = 24.0f32;
+                        let speed = |over: f32| over.min(120.0) * 0.35;
+                        let dy = if pos.y > view.bottom() - m {
+                            speed(pos.y - (view.bottom() - m))
+                        } else if pos.y < view.top() + m {
+                            -speed((view.top() + m) - pos.y)
+                        } else {
+                            0.0
+                        };
+                        let dx = if pos.x > view.right() - m {
+                            speed(pos.x - (view.right() - m))
+                        } else if pos.x < view.left() + m {
+                            -speed((view.left() + m) - pos.x)
+                        } else {
+                            0.0
+                        };
+                        if dx != 0.0 || dy != 0.0 {
+                            new_auto = (dx, dy);
+                            ui.ctx().request_repaint();
+                        }
+                    }
+                }
+                // right-click: change the colour of the token under the pointer, or open the colour editor
+                if out.response.secondary_clicked() {
+                    let kind = ui.input(|i| i.pointer.interact_pos()).and_then(|pos| {
+                        let c = out.galley.cursor_from_pos(pos - out.galley_pos);
+                        kind_at(lang, &doc.text, c.ccursor.index)
+                    });
+                    ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("rupnow_ctx_kind"), kind));
+                }
+                out.response.context_menu(|ui| {
+                    let kind = ui.ctx().data(|d| d.get_temp::<Option<usize>>(egui::Id::new("rupnow_ctx_kind"))).flatten();
+                    if let Some(k) = kind {
+                        let k = k.min(TOKS.len() - 1);
+                        let name = TOKS[k].0;
+                        let c = cols[k];
+                        let mut rgb = [c.r(), c.g(), c.b()];
+                        ui.horizontal(|ui| {
+                            ui.label(format!("{name} color"));
+                            if ui.color_edit_button_srgb(&mut rgb).changed() {
+                                s.syn.insert(name.to_string(), rgb);
+                            }
+                        });
+                        if s.syn.contains_key(name) && ui.button(format!("Reset {name} color")).clicked() {
+                            s.syn.remove(name);
+                            ui.close_menu();
+                        }
+                        ui.separator();
+                    }
+                    if ui.button("All editor colors...").clicked() {
+                        acts.push(EditorAction::OpenColors);
+                        ui.close_menu();
+                    }
+                    ui.checkbox(&mut s.vim_mode, "Vim keybindings");
+                });
             });
         });
+        new_scroll = (res.state.offset.x, res.state.offset.y);
     });
+    doc.scroll = new_scroll;
+    doc.auto = new_auto;
     doc.cur = new_cur;
     if changed {
         doc.dirty = true;
@@ -463,7 +653,8 @@ mod tests {
         let n = t.chars().count();
         toggle_comment(&mut t, 0, n, "//");
         assert_eq!(t, "// a\n//   b\n");
-        toggle_comment(&mut t, 0, t.chars().count(), "//");
+        let n = t.chars().count();
+        toggle_comment(&mut t, 0, n, "//");
         assert_eq!(t, "a\n  b\n");
     }
 

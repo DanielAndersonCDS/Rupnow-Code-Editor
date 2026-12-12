@@ -3,6 +3,10 @@ use eframe::egui::{self, Color32, FontId};
 use std::path::Path;
 
 mod c;
+mod cpp;
+mod data;
+mod holyc;
+mod markdown;
 mod python;
 mod rust;
 
@@ -25,7 +29,11 @@ pub const PLAIN: usize = usize::MAX;
 pub enum Lang {
     Rust,
     C,
+    Cpp,
     Python,
+    Markdown,
+    HolyC,
+    Data,
     Text,
 }
 
@@ -34,6 +42,11 @@ impl Lang {
         match p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
             Some("rs") => Lang::Rust,
             Some("c") | Some("h") => Lang::C,
+            Some("cpp") | Some("cc") | Some("cxx") | Some("c++") | Some("hpp") | Some("hh") | Some("hxx") => Lang::Cpp,
+            Some("md") | Some("markdown") => Lang::Markdown,
+            Some("hc") | Some("zc") => Lang::HolyC,
+            Some("in") | Some("out") | Some("ans") | Some("json") | Some("toml") | Some("yaml") | Some("yml") | Some("ini") | Some("cfg")
+            | Some("conf") | Some("csv") | Some("tsv") | Some("log") => Lang::Data,
             Some("py") | Some("pyw") => Lang::Python,
             _ => Lang::Text,
         }
@@ -42,6 +55,10 @@ impl Lang {
         match self {
             Lang::Rust => "Rust",
             Lang::C => "C",
+            Lang::Cpp => "C++",
+            Lang::Markdown => "Markdown",
+            Lang::HolyC => "HolyC",
+            Lang::Data => "Data",
             Lang::Python => "Python",
             Lang::Text => "Text",
         }
@@ -50,6 +67,10 @@ impl Lang {
         match self {
             Lang::Rust => "rs",
             Lang::C => "c",
+            Lang::Cpp => "cpp",
+            Lang::Markdown => "md",
+            Lang::HolyC => "HC",
+            Lang::Data => "in",
             Lang::Python => "py",
             Lang::Text => "txt",
         }
@@ -57,10 +78,14 @@ impl Lang {
     /// Line-comment prefix (empty for plain text).
     pub fn comment(self) -> &'static str {
         match self {
-            Lang::Rust | Lang::C => "//",
+            Lang::Rust | Lang::C | Lang::Cpp | Lang::HolyC => "//",
+            Lang::Data => "#",
             Lang::Python => "#",
-            Lang::Text => "",
+            Lang::Text | Lang::Markdown => "",
         }
+    }
+    pub fn is_c_family(self) -> bool {
+        matches!(self, Lang::C | Lang::Cpp | Lang::HolyC)
     }
 }
 
@@ -122,21 +147,29 @@ pub fn number_end(b: &[u8], i: usize) -> usize {
 
 type TokFn = fn(&[u8], usize) -> Option<(usize, usize)>;
 
+fn tok_for(lang: Lang) -> Option<TokFn> {
+    match lang {
+        Lang::Rust => Some(rust::token_at),
+        Lang::C => Some(c::token_at),
+        Lang::Cpp => Some(cpp::token_at),
+        Lang::Python => Some(python::token_at),
+        Lang::Markdown => Some(markdown::token_at),
+        Lang::HolyC => Some(holyc::token_at),
+        Lang::Data => Some(data::token_at),
+        Lang::Text => None,
+    }
+}
+
 /// Build the coloured layout for the whole text.
 pub fn highlight(lang: Lang, text: &str, font: &FontId, lh: f32, cols: &[Color32; NKINDS], plain: Color32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = f32::INFINITY;
     let fmt = |color: Color32| egui::TextFormat { font_id: font.clone(), color, line_height: Some(lh), ..Default::default() };
-    let tok: TokFn = match lang {
-        Lang::Rust => rust::token_at,
-        Lang::C => c::token_at,
-        Lang::Python => python::token_at,
-        Lang::Text => {
-            if !text.is_empty() {
-                job.append(text, 0.0, fmt(plain));
-            }
-            return job;
+    let Some(tok) = tok_for(lang) else {
+        if !text.is_empty() {
+            job.append(text, 0.0, fmt(plain));
         }
+        return job;
     };
     let b = text.as_bytes();
     let n = b.len();
@@ -147,7 +180,7 @@ pub fn highlight(lang: Lang, text: &str, font: &FontId, lh: f32, cols: &[Color32
             Some((kind, end)) => {
                 let end = end.max(i + 1).min(n);
                 if kind == PLAIN {
-                    i = end; // identifier: stays part of the pending plain run
+                    i = end; // stays part of the pending plain run
                     continue;
                 }
                 if plain_from < i {
@@ -170,4 +203,26 @@ pub fn highlight(lang: Lang, text: &str, font: &FontId, lh: f32, cols: &[Color32
         }
     }
     job
+}
+
+/// Which token kind (K_*) is at this character index? Used by the right-click colour menu.
+pub fn kind_at(lang: Lang, text: &str, char_idx: usize) -> Option<usize> {
+    let tok = tok_for(lang)?;
+    let b = text.as_bytes();
+    let n = b.len();
+    let target = text.char_indices().nth(char_idx).map(|(bi, _)| bi).unwrap_or(n);
+    let mut i = 0;
+    while i < n && i <= target {
+        match tok(b, i) {
+            Some((kind, end)) => {
+                let end = end.max(i + 1).min(n);
+                if target < end {
+                    return if kind == PLAIN { None } else { Some(kind) };
+                }
+                i = end;
+            }
+            None => i += 1,
+        }
+    }
+    None
 }

@@ -16,6 +16,7 @@ pub enum Want {
     Rust,
     C,
     Python,
+    Git,
 }
 
 pub fn missing(s: &Settings) -> Vec<Want> {
@@ -23,11 +24,14 @@ pub fn missing(s: &Settings) -> Vec<Want> {
     if tools::rust_version(&s.rustc).is_none() {
         v.push(Want::Rust);
     }
-    if tools::find_c(&s.c_compiler).is_none() {
+    if tools::find_c(&s.c_compiler).is_none() || tools::find_cc(&s.cpp_compiler, true).is_none() {
         v.push(Want::C);
     }
     if tools::find_python(&s.py_interpreter).is_none() {
         v.push(Want::Python);
+    }
+    if tools::find_git().is_none() {
+        v.push(Want::Git);
     }
     v
 }
@@ -36,6 +40,7 @@ pub fn needed_for(lang: Lang, s: &Settings) -> Vec<Want> {
     match lang {
         Lang::Rust if tools::rust_version(&s.rustc).is_none() => vec![Want::Rust],
         Lang::C if tools::find_c(&s.c_compiler).is_none() => vec![Want::C],
+        Lang::Cpp if tools::find_cc(&s.cpp_compiler, true).is_none() => vec![Want::C],
         Lang::Python if tools::find_python(&s.py_interpreter).is_none() => vec![Want::Python],
         _ => vec![],
     }
@@ -51,6 +56,9 @@ pub fn provision(r: &Runner, s: &Settings, want: &[Want], update: bool) -> bool 
         }
         if want.contains(&Want::Python) {
             ok &= winget(r, "Python.Python.3.12", update) || update;
+        }
+        if want.contains(&Want::Git) {
+            ok &= winget(r, "Git.Git", update) || update;
         }
     } else {
         let mut list: Vec<Want> = want.iter().copied().filter(|w| *w != Want::Rust).collect();
@@ -98,10 +106,11 @@ fn linux_packages(r: &Runner, list: &[Want], curl: bool, update: bool, apt_rust:
         match (pm, w) {
             ("apt-get", Want::C) => pk.push("build-essential"),
             ("apt-get", Want::Python) => pk.extend(["python3", "python3-venv", "python3-pip"]),
-            ("dnf", Want::C) | ("zypper", Want::C) => pk.extend(["gcc", "make"]),
+            ("dnf", Want::C) | ("zypper", Want::C) => pk.extend(["gcc", "gcc-c++", "make"]),
             ("dnf", Want::Python) | ("zypper", Want::Python) => pk.extend(["python3", "python3-pip"]),
             ("pacman", Want::C) => pk.push("base-devel"),
             ("pacman", Want::Python) => pk.extend(["python", "python-pip"]),
+            (_, Want::Git) => pk.push("git"),
             _ => {}
         }
     }
@@ -270,4 +279,55 @@ fn rust(r: &Runner, s: &Settings, update: bool) -> bool {
         c.arg(&f).args(["-y", "--profile", "minimal"]);
     }
     r.exec(c, Mode::Plain).code == Some(0)
+}
+
+/// Download and build holyc-lang (https://github.com/Jamesbarford/holyc-lang). Experimental: Linux/macOS only.
+pub fn install_holyc(r: &Runner, s: &Settings) -> bool {
+    if cfg!(windows) {
+        r.say(Level::Warn, "The HolyC compiler (holyc-lang) supports Linux and macOS. On Windows, use WSL.");
+        return false;
+    }
+    let Some((git, _)) = tools::find_git() else {
+        r.say(Level::Fail, "Git is needed to download the HolyC compiler. Use Tools > Install missing toolchains first.");
+        return false;
+    };
+    let dir = settings::data_dir().join("toolchains").join("holyc-lang");
+    if dir.join(".git").exists() {
+        let mut c = Command::new(&git);
+        c.arg("-C").arg(&dir).args(["pull", "--ff-only"]);
+        r.exec(c, Mode::Plain);
+    } else {
+        if let Some(parent) = dir.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let mut c = Command::new(&git);
+        c.args(["clone", "--depth", "1", "https://github.com/Jamesbarford/holyc-lang.git"]).arg(&dir);
+        if r.exec(c, Mode::Plain).code != Some(0) {
+            return false;
+        }
+    }
+    r.say(Level::Info, "Building the HolyC compiler (needs make or cmake, and a C compiler)...");
+    if dir.join("Makefile").is_file() {
+        let mut c = Command::new("make");
+        c.current_dir(&dir);
+        r.exec(c, Mode::Plain);
+    } else if dir.join("CMakeLists.txt").is_file() {
+        let mut c = Command::new("cmake");
+        c.current_dir(&dir).args(["-S", ".", "-B", "build"]);
+        if r.exec(c, Mode::Plain).code == Some(0) {
+            let mut c = Command::new("cmake");
+            c.current_dir(&dir).args(["--build", "build"]);
+            r.exec(c, Mode::Plain);
+        }
+    }
+    match tools::find_holyc(&s.holyc_compiler) {
+        Some(p) => {
+            r.say(Level::Ok, format!("HolyC compiler ready: {}", p.display()));
+            true
+        }
+        None => {
+            r.say(Level::Fail, "The build finished but no `hcc` binary was found. Build holyc-lang by hand and set its path in Customize > HolyC.");
+            false
+        }
+    }
 }

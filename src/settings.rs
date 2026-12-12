@@ -28,9 +28,20 @@ pub struct Settings {
     pub tab_width: usize,
     pub auto_indent: bool,
     pub autofill: bool, // auto-close brackets/quotes + Tab snippets
+    pub vim_mode: bool, // Vim/Neovim keybindings
     pub syn: BTreeMap<String, [u8; 3]>,
+    /// per-part interface colour overrides (see theme::UI_PARTS)
+    pub ui: BTreeMap<String, [u8; 3]>,
+    pub ui_spacing: f32,
+    pub border_width: f32,
+    pub bg_image: String,
+    pub bg_opacity: f32,
+    pub panel_alpha: f32,
+    pub bg_fit: usize, // 0 cover, 1 contain, 2 stretch
+    pub app_icon: String,
     // running
     pub args: String,
+    pub auto_stdin_file: bool, // feed <name>.in / input.txt to the program's stdin
     // toolchains
     pub auto_toolchains: bool, // install a missing compiler/interpreter when you press Run
     pub ask_setup: bool,       // offer to install missing tools at startup
@@ -47,6 +58,12 @@ pub struct Settings {
     pub c_flags: String,
     pub c_compiler: String,
     pub c_unbuffered: bool,
+    // c++
+    pub cpp_std: String,
+    pub cpp_compiler: String,
+    // holyc
+    pub holyc_compiler: String,
+    pub holyc_flags: String,
     // python
     pub py_auto_install: bool,
     pub py_shared_env: bool,
@@ -77,8 +94,18 @@ impl Default for Settings {
             tab_width: 4,
             auto_indent: true,
             autofill: true,
+            vim_mode: false,
             syn: BTreeMap::new(),
+            ui: BTreeMap::new(),
+            ui_spacing: 1.0,
+            border_width: 1.0,
+            bg_image: String::new(),
+            bg_opacity: 0.35,
+            panel_alpha: 0.82,
+            bg_fit: 0,
+            app_icon: String::new(),
             args: String::new(),
+            auto_stdin_file: true,
             auto_toolchains: true,
             ask_setup: true,
             edition: "2021".into(),
@@ -92,6 +119,10 @@ impl Default for Settings {
             c_flags: String::new(),
             c_compiler: String::new(),
             c_unbuffered: true,
+            cpp_std: "gnu++17".into(),
+            cpp_compiler: String::new(),
+            holyc_compiler: String::new(),
+            holyc_flags: String::new(),
             py_auto_install: true,
             py_shared_env: false,
             py_interpreter: String::new(),

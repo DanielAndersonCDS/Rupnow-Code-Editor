@@ -103,10 +103,10 @@ pub struct Cc {
     pub version: String,
 }
 
-fn gcc_in_root(root: &Path) -> Option<PathBuf> {
-    let name = if cfg!(windows) { "gcc.exe" } else { "gcc" };
+fn gcc_in_root(root: &Path, base: &str) -> Option<PathBuf> {
+    let name = if cfg!(windows) { format!("{base}.exe") } else { base.to_string() };
     for sub in ["", "bin", "MinGW64/bin", "MinGW32/bin", "MinGW/bin", "mingw64/bin"] {
-        let p = if sub.is_empty() { root.join(name) } else { root.join(sub).join(name) };
+        let p = if sub.is_empty() { root.join(&name) } else { root.join(sub).join(&name) };
         if p.is_file() {
             return Some(p);
         }
@@ -141,24 +141,31 @@ fn windows_roots() -> Vec<PathBuf> {
 }
 
 pub fn find_c(over: &str) -> Option<Cc> {
+    find_cc(over, false)
+}
+
+/// The C compiler (gcc / cc / clang) or, with `cpp`, the C++ compiler (g++ / c++ / clang++).
+pub fn find_cc(over: &str, cpp: bool) -> Option<Cc> {
+    let base = if cpp { "g++" } else { "gcc" };
+    let names: [&str; 3] = if cpp { ["g++", "c++", "clang++"] } else { ["gcc", "cc", "clang"] };
     let mut cands: Vec<PathBuf> = Vec::new();
     let over = over.trim();
     if !over.is_empty() {
         let p = PathBuf::from(over);
         if p.is_dir() {
-            if let Some(g) = gcc_in_root(&p) {
+            if let Some(g) = gcc_in_root(&p, base) {
                 cands.push(g);
             }
         } else {
             cands.push(p);
         }
     }
-    for n in ["gcc", "cc", "clang"] {
+    for n in names {
         cands.push(PathBuf::from(n));
     }
     if cfg!(windows) {
         for r in windows_roots() {
-            if let Some(g) = gcc_in_root(&r) {
+            if let Some(g) = gcc_in_root(&r, base) {
                 cands.push(g);
             }
         }
@@ -172,6 +179,69 @@ pub fn find_c(over: &str) -> Option<Cc> {
         if let Some(v) = first_line(cmd) {
             let bin_dir = if c.is_absolute() { c.parent().map(|p| p.to_path_buf()) } else { None };
             return Some(Cc { exe: c, bin_dir, version: v });
+        }
+    }
+    None
+}
+
+// ───────────── Git ─────────────
+pub fn find_git() -> Option<(PathBuf, String)> {
+    let mut cands: Vec<PathBuf> = vec![PathBuf::from("git")];
+    if cfg!(windows) {
+        for var in ["ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+            if let Some(p) = std::env::var_os(var) {
+                let base = PathBuf::from(p);
+                cands.push(base.join("Git").join("cmd").join("git.exe"));
+                cands.push(base.join("Programs").join("Git").join("cmd").join("git.exe"));
+            }
+        }
+    }
+    for c in cands {
+        if c.is_absolute() && !c.exists() {
+            continue;
+        }
+        let mut cmd = Command::new(&c);
+        cmd.arg("--version");
+        if let Some(v) = first_line(cmd) {
+            return Some((c, v));
+        }
+    }
+    None
+}
+
+// ───────────── HolyC ─────────────
+pub fn find_holyc(over: &str) -> Option<PathBuf> {
+    let over = over.trim();
+    if !over.is_empty() {
+        let p = PathBuf::from(over);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let name = if cfg!(windows) { "hcc.exe" } else { "hcc" };
+    if let Some(paths) = std::env::var_os("PATH") {
+        for d in std::env::split_paths(&paths) {
+            let p = d.join(name);
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+    }
+    // built by Tools > Install HolyC compiler
+    let root = settings::data_dir().join("toolchains").join("holyc-lang");
+    let mut stack = vec![(root, 0usize)];
+    while let Some((d, depth)) = stack.pop() {
+        if let Ok(rd) = std::fs::read_dir(&d) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    if depth < 3 && e.file_name() != ".git" {
+                        stack.push((p, depth + 1));
+                    }
+                } else if p.file_name().map(|n| n == name).unwrap_or(false) {
+                    return Some(p);
+                }
+            }
         }
     }
     None
@@ -243,12 +313,14 @@ pub fn find_python(over: &str) -> Option<Py> {
 pub struct ToolInfo {
     pub rust: Option<String>,
     pub c: Option<String>,
+    pub cpp: Option<String>,
     pub py: Option<String>,
+    pub git: Option<String>,
 }
 
 impl ToolInfo {
     pub fn any_missing(&self) -> bool {
-        self.rust.is_none() || self.c.is_none() || self.py.is_none()
+        self.rust.is_none() || self.c.is_none() || self.cpp.is_none() || self.py.is_none() || self.git.is_none()
     }
 }
 
@@ -259,6 +331,11 @@ pub fn survey(s: &Settings) -> ToolInfo {
             let name = c.exe.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "cc".into());
             format!("{} {}", name, short_version(&c.version))
         }),
+        cpp: find_cc(&s.cpp_compiler, true).map(|c| {
+            let name = c.exe.file_stem().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "c++".into());
+            format!("{} {}", name, short_version(&c.version))
+        }),
+        git: find_git().map(|(_, v)| format!("git {}", short_version(&v))),
         py: find_python(&s.py_interpreter).map(|p| format!("Python {}", short_version(&p.version))),
     }
 }

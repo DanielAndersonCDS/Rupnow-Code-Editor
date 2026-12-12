@@ -8,14 +8,21 @@ src/editor.rs          one document's editor: gutter, highlight, auto-close pair
 src/explorer.rs        file tree + Ctrl+P quick open
 src/console.rs         Output/Problems panel and the Console line model (partial-line aware)
 src/customize.rs       settings panel
+src/git.rs             git CLI wrappers + status parser (pure logic, unit tested); src/git_ui.rs = the Git tab + diff window
+src/plan_ui.rs         PLAN.md/notes helpers (add_task, toggle_task, today, scan_todos: tested) + the Plan tab
+src/flow.rs            code -> flowchart: parse, layout, SVG/Mermaid export (pure logic, tested); src/flow_ui.rs = window
+src/settings_io.rs     theme / settings JSON export + import (tested)
+src/vim.rs             Vim engine (modes, motions, operators, registers, undo): pure logic, unit tested
+src/md_preview.rs      Markdown live-preview renderer
 src/snippets.rs        Tab snippet templates + expander (pure logic, unit tested; add snippets here)
 src/doc.rs             Doc (an open file) + hello-world templates
 src/settings.rs        Settings struct, config/data/temp dirs, load/save
 src/theme.rs           Catppuccin palettes, fonts, egui styling, syntax token slots
-src/syntax/            mod.rs (Lang, highlight loop) + one tokenizer per language
+src/syntax/            mod.rs (Lang, highlight loop, kind_at) + rust/c/cpp/python/markdown tokenizers (cpp shares c.rs)
 src/run/mod.rs         Job/Kind/Level/Msg types, run_job -> dispatch (installs missing tools first)
 src/run/exec.rs        Runner: spawn, stream stdout/stderr, cancel; modes Plain/Interactive/CargoJson/RustcJson/Gcc
 src/run/tools.rs       find rustc/cargo/gcc/python (incl. Windows locations), version strings, split_args
+src/run/holyc.rs       HolyC via hcc
 src/run/rust.rs        cargo vs rustc build + run
 src/run/c.rs           gcc flags, -lm, unbuffered-stdout header, gcc diagnostics parser
 src/run/python.rs      venv, import scan, pip install, retry on ModuleNotFoundError, traceback -> problem

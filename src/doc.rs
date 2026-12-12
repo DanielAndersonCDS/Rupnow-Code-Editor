@@ -1,5 +1,6 @@
 //! One open file (a tab).
 use crate::syntax::Lang;
+use crate::vim::Vim;
 use eframe::egui;
 use std::path::PathBuf;
 
@@ -17,10 +18,18 @@ pub struct Doc {
     pub untitled: usize,
     /// pending snippet tab stops: (characters after the stop, length)
     pub stops: Vec<(usize, usize)>,
+    /// Vim state for this tab
+    pub vim: Vim,
+    /// last scroll offset of the editor, and a pending auto-scroll (drag-selecting past the edge)
+    pub scroll: (f32, f32),
+    pub auto: (f32, f32),
 }
 
 const RUST_T: &str = "// Press F5. Rupnow compiles with rustc (or cargo, inside a Cargo project) and runs it.\n\nfn main() {\n    let name = \"Rupnow\";\n    println!(\"Hello from {name}!\");\n}\n";
 const C_T: &str = "// Press F5. Rupnow compiles with gcc and runs it. (-lm is added for you.)\n#include <stdio.h>\n#include <math.h>\n\nint main(void) {\n    printf(\"Hello from Rupnow!\\n\");\n    printf(\"sqrt(2) = %f\\n\", sqrt(2.0));\n    return 0;\n}\n";
+const CPP_T: &str = "// Press F5. Rupnow compiles with g++ and runs it.\n#include <iostream>\n#include <vector>\n\nint main() {\n    std::vector<int> v{1, 2, 3};\n    int sum = 0;\n    for (int x : v) sum += x;\n    std::cout << \"Hello from Rupnow! sum = \" << sum << '\\n';\n    return 0;\n}\n";
+const MD_T: &str = "# Notes\n\nPress **F5** to toggle the live preview on the right.\n\n- [x] headings, lists and quotes\n- [ ] `inline code`, *italics* and [links](https://example.com)\n\n> Right-click the editor to change the colors.\n\n```c\nint main(void) { return 0; }\n```\n";
+const HOLYC_T: &str = "// Press F5. Needs the HolyC compiler (hcc): Tools > Install HolyC compiler.\nU0 Main()\n{\n  \"Hello from HolyC!\\n\";\n}\nMain;\n";
 const PY_T: &str = "# Press F5. Rupnow makes a .venv and pip-installs whatever you import.\nfrom rich import print  # not in the standard library: installed automatically\n\nprint(\"[bold magenta]Hello from Rupnow![/]\")\n";
 
 impl Doc {
@@ -29,9 +38,13 @@ impl Doc {
             Lang::Rust => RUST_T,
             Lang::C => C_T,
             Lang::Python => PY_T,
+            Lang::Cpp => CPP_T,
+            Lang::Markdown => MD_T,
+            Lang::HolyC => HOLYC_T,
+            Lang::Data => "",
             Lang::Text => "",
         };
-        Doc { id, path: None, scratch: None, text: text.to_string(), dirty: false, crlf: false, lang, cur: (1, 1), untitled: n, stops: Vec::new() }
+        Doc { id, path: None, scratch: None, text: text.to_string(), dirty: false, crlf: false, lang, cur: (1, 1), untitled: n, stops: Vec::new(), vim: Vim::default(), scroll: (0.0, 0.0), auto: (0.0, 0.0) }
     }
 
     pub fn open(id: u64, path: PathBuf) -> Result<Doc, String> {
@@ -44,7 +57,7 @@ impl Doc {
         let crlf = raw.contains("\r\n");
         let text = if crlf { raw.replace("\r\n", "\n") } else { raw };
         let lang = Lang::from_path(&path);
-        Ok(Doc { id, path: Some(path), scratch: None, text, dirty: false, crlf, lang, cur: (1, 1), untitled: 0, stops: Vec::new() })
+        Ok(Doc { id, path: Some(path), scratch: None, text, dirty: false, crlf, lang, cur: (1, 1), untitled: 0, stops: Vec::new(), vim: Vim::default(), scroll: (0.0, 0.0), auto: (0.0, 0.0) })
     }
 
     /// File name, or `untitled_N.ext` (underscore so rustc accepts it as a crate name).

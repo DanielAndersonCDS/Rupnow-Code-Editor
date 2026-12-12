@@ -10,19 +10,25 @@ mod customize;
 mod doc;
 mod editor;
 mod explorer;
+mod flow;
+mod flow_ui;
+mod git;
+mod git_ui;
+mod md_preview;
+mod plan_ui;
 mod run;
 mod settings;
+mod settings_io;
 mod snippets;
 mod syntax;
 mod theme;
+mod vim;
 
 use eframe::egui;
 use std::path::PathBuf;
 
 fn load_icon() -> Option<egui::IconData> {
-    let img = image::load_from_memory(include_bytes!("../assets/icon.png")).ok()?.into_rgba8();
-    let (width, height) = (img.width(), img.height());
-    Some(egui::IconData { rgba: img.into_raw(), width, height })
+    app::icon_data(&settings::load().app_icon)
 }
 
 fn install_crash_log() {

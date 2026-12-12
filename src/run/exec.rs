@@ -1,7 +1,7 @@
 //! Spawning processes and streaming their output to the UI.
 use super::{c::classify_gcc, Diag, Level, Msg};
 use eframe::egui;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -42,6 +42,8 @@ pub struct Runner {
     pub child: Slot,
     pub stdin: StdinSlot,
     pub cancel: Arc<AtomicBool>,
+    /// bytes to feed to the program's stdin (then close it), e.g. from `name.in`
+    pub input: Option<Arc<Vec<u8>>>,
 }
 
 /// Hide the console window that would otherwise flash up on Windows.
@@ -150,8 +152,16 @@ impl Runner {
         };
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
+        let mut child_stdin = child.stdin.take();
+        if mode == Mode::Interactive && self.input.is_some() {
+            if let (Some(data), Some(mut si)) = (self.input.clone(), child_stdin.take()) {
+                std::thread::spawn(move || {
+                    let _ = si.write_all(&data);
+                });
+            }
+        }
         if let Ok(mut g) = self.stdin.lock() {
-            *g = child.stdin.take();
+            *g = child_stdin;
         }
         if let Ok(mut g) = self.child.lock() {
             *g = Some(child);

@@ -85,6 +85,13 @@ impl App {
                 ui.checkbox(&mut self.s.highlight_line, "Highlight current line");
                 ui.checkbox(&mut self.s.auto_indent, "Auto-indent on Enter");
                 ui.checkbox(&mut self.s.autofill, "Autofill: auto-close brackets/quotes, Tab snippets (typedef, for, def ...)");
+                ui.checkbox(&mut self.s.vim_mode, "Vim keybindings (Esc / Ctrl+[ to leave insert mode, :w :q :wq)");
+                if ui.button("Editor colors...").clicked() {
+                    self.show_colors = true;
+                }
+                if ui.button("Interface studio (backgrounds, icon, every part)...").clicked() {
+                    self.show_studio = true;
+                }
                 ui.checkbox(&mut self.s.show_console, "Show console panel");
                 ui.checkbox(&mut self.s.show_explorer, "Show file explorer");
                 ui.add(egui::Slider::new(&mut self.s.tab_width, 2..=8).text("Tab width"));
@@ -108,6 +115,7 @@ impl App {
                 ui.checkbox(&mut self.s.auto_toolchains, "Install a missing compiler/interpreter automatically when I press Run");
                 ui.checkbox(&mut self.s.ask_setup, "Offer to install missing tools at startup");
                 ui.label("Use Tools > Update all toolchains to update Rust, GCC and Python.");
+                ui.checkbox(&mut self.s.auto_stdin_file, "Feed <name>.in / input.txt (next to the program) to its stdin");
                 ui.label("Program arguments (all languages)");
                 ui.text_edit_singleline(&mut self.s.args);
             });
@@ -142,6 +150,41 @@ impl App {
                 ui.text_edit_singleline(&mut self.s.c_flags);
                 ui.label("Compiler path or folder (blank = auto)");
                 ui.text_edit_singleline(&mut self.s.c_compiler);
+            });
+            egui::CollapsingHeader::new("C++").default_open(false).show(ui, |ui| {
+                egui::ComboBox::from_label("C++ standard").selected_text(self.s.cpp_std.clone()).show_ui(ui, |ui| {
+                    for e in ["gnu++11", "gnu++14", "gnu++17", "gnu++20", "gnu++23", "c++17", "c++20"] {
+                        ui.selectable_value(&mut self.s.cpp_std, e.to_string(), e);
+                    }
+                });
+                ui.label("Uses the optimization, debug and flag options from the C section.");
+                ui.label("C++ compiler path or folder (blank = auto)");
+                ui.text_edit_singleline(&mut self.s.cpp_compiler);
+            });
+            egui::CollapsingHeader::new("HolyC").default_open(false).show(ui, |ui| {
+                ui.label("Compiled with holyc-lang's `hcc` (Linux/macOS).");
+                ui.label("hcc path (blank = auto)");
+                ui.text_edit_singleline(&mut self.s.holyc_compiler);
+                ui.label("Extra hcc flags");
+                ui.text_edit_singleline(&mut self.s.holyc_flags);
+                if ui.add_enabled(!self.running, egui::Button::new("Install HolyC compiler (experimental)")).clicked() {
+                    let ctx = ui.ctx().clone();
+                    self.start(&ctx, crate::run::Kind::InstallHolyC);
+                }
+            });
+            egui::CollapsingHeader::new("Backup & share").default_open(false).show(ui, |ui| {
+                ui.label("Save your look (colors, fonts, backgrounds) or every setting to a JSON file, and load it on another PC.");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Export theme...").clicked() {
+                        self.export_dialog(true);
+                    }
+                    if ui.button("Export all settings...").clicked() {
+                        self.export_dialog(false);
+                    }
+                    if ui.button("Import...").clicked() {
+                        self.import_dialog();
+                    }
+                });
             });
             egui::CollapsingHeader::new("Python").default_open(false).show(ui, |ui| {
                 ui.checkbox(&mut self.s.py_auto_install, "Create a virtualenv and pip-install imports automatically");

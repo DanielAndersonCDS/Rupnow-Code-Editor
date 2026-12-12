@@ -66,6 +66,21 @@ pub const TOKS: [(&str, usize); 11] = [
     ("Self", RED),
 ];
 
+/// Parts of the interface whose colour can be overridden: (key, label, default palette slot).
+pub const UI_PARTS: [(&str, &str, usize); 11] = [
+    ("window", "Window, menu bar and status bar", MANTLE),
+    ("sidebar", "Side panels (files, git, console, preview)", MANTLE),
+    ("editor", "Editor background", BASE),
+    ("text", "Interface text", TEXT),
+    ("button", "Buttons", S0),
+    ("button_hover", "Buttons when hovered", S1),
+    ("button_active", "Buttons when pressed", S2),
+    ("border", "Borders and separators", S1),
+    ("run", "Run button", GREEN),
+    ("stop", "Stop button", RED),
+    ("gutter", "Line numbers", S2),
+];
+
 impl Settings {
     pub fn accent_color(&self, p: &Pal) -> Color32 {
         match self.custom_accent {
@@ -84,7 +99,25 @@ impl Settings {
         out
     }
     pub fn editor_bg_color(&self, p: &Pal) -> Color32 {
-        p[[BASE, MANTLE, CRUST][self.editor_bg.min(2)]]
+        self.uc("editor", p[[BASE, MANTLE, CRUST][self.editor_bg.min(2)]])
+    }
+    /// A per-part colour override, or the default.
+    pub fn uc(&self, key: &str, default: Color32) -> Color32 {
+        match self.ui.get(key) {
+            Some([r, g, b]) => Color32::from_rgb(*r, *g, *b),
+            None => default,
+        }
+    }
+    pub fn has_bg(&self) -> bool {
+        !self.bg_image.trim().is_empty()
+    }
+    /// Panel fills become translucent when a background image is set, so the image shows through.
+    pub fn fill(&self, c: Color32) -> Color32 {
+        if self.has_bg() {
+            Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), (self.panel_alpha.clamp(0.0, 1.0) * 255.0) as u8)
+        } else {
+            c
+        }
     }
 }
 
@@ -117,12 +150,15 @@ pub fn apply_theme(ctx: &egui::Context, s: &Settings) {
     let r = egui::Rounding::same(s.rounding);
     let mut v = if s.flavor == 3 { egui::Visuals::light() } else { egui::Visuals::dark() };
     v.override_text_color = None;
-    v.panel_fill = p[MANTLE];
-    v.window_fill = p[MANTLE];
+    let win = s.uc("window", p[MANTLE]);
+    let text = s.uc("text", p[TEXT]);
+    let btn = s.uc("button", p[S0]);
+    v.panel_fill = s.fill(win);
+    v.window_fill = win;
     v.extreme_bg_color = s.editor_bg_color(&p);
     v.faint_bg_color = p[S0];
     v.code_bg_color = p[S0];
-    v.window_stroke = Stroke::new(1.0, p[S1]);
+    v.window_stroke = Stroke::new(s.border_width, s.uc("border", p[S1]));
     v.window_rounding = r;
     v.menu_rounding = r;
     v.hyperlink_color = acc;
@@ -131,32 +167,35 @@ pub fn apply_theme(ctx: &egui::Context, s: &Settings) {
     v.selection.bg_fill = Color32::from_rgba_unmultiplied(acc.r(), acc.g(), acc.b(), 90);
     v.selection.stroke = Stroke::new(1.0, acc);
     let w = &mut v.widgets;
-    w.noninteractive.bg_fill = p[MANTLE];
-    w.noninteractive.weak_bg_fill = p[MANTLE];
-    w.noninteractive.bg_stroke = Stroke::new(1.0, p[S0]);
-    w.noninteractive.fg_stroke = Stroke::new(1.0, p[SUB1]);
-    w.inactive.bg_fill = p[S0];
-    w.inactive.weak_bg_fill = p[S0];
+    let hover = s.uc("button_hover", p[S1]);
+    let press = s.uc("button_active", p[S2]);
+    w.noninteractive.bg_fill = win;
+    w.noninteractive.weak_bg_fill = win;
+    w.noninteractive.bg_stroke = Stroke::new(s.border_width, s.uc("border", p[S0]));
+    w.noninteractive.fg_stroke = Stroke::new(1.0, s.uc("text", p[SUB1]));
+    w.inactive.bg_fill = btn;
+    w.inactive.weak_bg_fill = btn;
     w.inactive.bg_stroke = Stroke::NONE;
-    w.inactive.fg_stroke = Stroke::new(1.0, p[TEXT]);
-    w.hovered.bg_fill = p[S1];
-    w.hovered.weak_bg_fill = p[S1];
+    w.inactive.fg_stroke = Stroke::new(1.0, text);
+    w.hovered.bg_fill = hover;
+    w.hovered.weak_bg_fill = hover;
     w.hovered.bg_stroke = Stroke::new(1.0, p[S2]);
-    w.hovered.fg_stroke = Stroke::new(1.0, p[TEXT]);
-    w.active.bg_fill = p[S2];
-    w.active.weak_bg_fill = p[S2];
+    w.hovered.fg_stroke = Stroke::new(1.0, text);
+    w.active.bg_fill = press;
+    w.active.weak_bg_fill = press;
     w.active.bg_stroke = Stroke::new(1.0, acc);
-    w.active.fg_stroke = Stroke::new(1.0, p[TEXT]);
-    w.open.bg_fill = p[S0];
-    w.open.weak_bg_fill = p[S0];
-    w.open.fg_stroke = Stroke::new(1.0, p[TEXT]);
+    w.active.fg_stroke = Stroke::new(1.0, text);
+    w.open.bg_fill = btn;
+    w.open.weak_bg_fill = btn;
+    w.open.fg_stroke = Stroke::new(1.0, text);
     for x in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
         x.rounding = r;
     }
     ctx.style_mut(|st| {
         st.visuals = v;
-        st.spacing.item_spacing = egui::vec2(8.0, 5.0);
-        st.spacing.button_padding = egui::vec2(9.0, 4.0);
+        let sp = s.ui_spacing.clamp(0.5, 2.5);
+        st.spacing.item_spacing = egui::vec2(8.0 * sp, 5.0 * sp);
+        st.spacing.button_padding = egui::vec2(9.0 * sp, 4.0 * sp);
         use egui::{FontFamily as FF, TextStyle as TS};
         let u = s.ui_font_size;
         st.text_styles.insert(TS::Heading, FontId::new(u * 1.3, FF::Proportional));

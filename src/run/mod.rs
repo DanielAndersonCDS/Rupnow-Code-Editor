@@ -5,13 +5,14 @@ use std::path::PathBuf;
 
 mod c;
 mod exec;
+mod holyc;
 mod pyenv;
 mod python;
 mod rust;
 pub mod toolchain;
 pub mod tools;
 
-pub use exec::{Mode, Runner, Slot, StdinSlot};
+pub use exec::{quiet, Mode, Runner, Slot, StdinSlot};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -22,6 +23,8 @@ pub enum Kind {
     Install,
     /// update every toolchain
     Update,
+    /// download and build the HolyC compiler (experimental)
+    InstallHolyC,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -85,7 +88,12 @@ fn dispatch(job: &Job, r: &Runner) -> (bool, Option<i32>) {
             return (ok, if ok { Some(0) } else { None });
         }
         Kind::Update => {
-            let ok = toolchain::provision(r, &job.s, &[toolchain::Want::C, toolchain::Want::Python, toolchain::Want::Rust], true);
+            let all = [toolchain::Want::C, toolchain::Want::Python, toolchain::Want::Rust, toolchain::Want::Git];
+            let ok = toolchain::provision(r, &job.s, &all, true);
+            return (ok, if ok { Some(0) } else { None });
+        }
+        Kind::InstallHolyC => {
+            let ok = toolchain::install_holyc(r, &job.s);
             return (ok, if ok { Some(0) } else { None });
         }
         _ => {}
@@ -100,13 +108,47 @@ fn dispatch(job: &Job, r: &Runner) -> (bool, Option<i32>) {
             }
         }
     }
+    // `name.in` / `input.txt` next to the source is fed to the program's stdin
+    let with_input;
+    let mut r = r;
+    if job.kind == Kind::Run && job.s.auto_stdin_file {
+        if let Some((p, data)) = find_input(&job.file).and_then(|p| std::fs::read(&p).ok().map(|d| (p, d))) {
+            if data.len() <= 64 * 1024 * 1024 {
+                r.say(Level::Info, format!("stdin <- {}", p.display()));
+                with_input = Runner { input: Some(std::sync::Arc::new(data)), ..r.clone() };
+                r = &with_input;
+            }
+        }
+    }
     match job.lang {
         Lang::Rust => rust::run(job, r),
-        Lang::C => c::run(job, r),
+        Lang::C | Lang::Cpp => c::run(job, r),
         Lang::Python => python::run(job, r),
+        Lang::HolyC => holyc::run(job, r),
+        Lang::Markdown => {
+            r.say(Level::Info, "Markdown has nothing to run. F5 toggles the live preview.");
+            (true, Some(0))
+        }
+        Lang::Data => {
+            r.say(Level::Info, "Data files have nothing to run. Open the program and press F5: this file is used as its input when it is named <program>.in or input.txt.");
+            (true, Some(0))
+        }
         Lang::Text => {
-            r.say(Level::Err, "Nothing to run: open a .rs, .c or .py file.");
+            r.say(Level::Err, "Nothing to run: open a .rs, .c, .cpp or .py file.");
             (false, None)
         }
     }
+}
+
+/// An input file for the program: `<name>.in`, `input.txt`, `input.in`, `in.txt`, `stdin.txt` beside the source.
+fn find_input(file: &std::path::Path) -> Option<PathBuf> {
+    let dir = file.parent()?;
+    let stem = file.file_stem()?.to_string_lossy().to_string();
+    for name in [format!("{stem}.in"), "input.txt".to_string(), "input.in".to_string(), "in.txt".to_string(), "stdin.txt".to_string()] {
+        let p = dir.join(name);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    None
 }
