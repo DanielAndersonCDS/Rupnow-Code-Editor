@@ -98,6 +98,10 @@ impl App {
                         ui.close_menu();
                         self.open_flow();
                     }
+                    if ui.button("Project DFD (data flow)...   Ctrl+Shift+D").clicked() {
+                        ui.close_menu();
+                        self.open_dfd(ctx);
+                    }
                     if ui.button("Git panel                   Ctrl+Shift+G").clicked() {
                         ui.close_menu();
                         self.s.show_explorer = true;

@@ -96,6 +96,14 @@ pub struct App {
     pub(crate) flow: Vec<FuncChart>,
     pub(crate) flow_err: String,
     pub(crate) flow_zoom: f32,
+    // project data-flow diagram
+    pub(crate) dfd_open: bool,
+    pub(crate) dfd: Option<crate::dfd::Dfd>,
+    pub(crate) dfd_rx: Option<Receiver<Result<crate::dfd::Dfd, String>>>,
+    pub(crate) dfd_level: usize,
+    pub(crate) dfd_parent: usize,
+    pub(crate) dfd_zoom: f32,
+    pub(crate) dfd_err: String,
     // look & feel
     pub(crate) show_studio: bool,
     bg_tex: Option<(String, Option<(egui::TextureHandle, [f32; 2])>)>,
@@ -201,6 +209,13 @@ impl App {
             flow: Vec::new(),
             flow_err: String::new(),
             flow_zoom: 1.0,
+            dfd_open: false,
+            dfd: None,
+            dfd_rx: None,
+            dfd_level: 0,
+            dfd_parent: 0,
+            dfd_zoom: 1.0,
+            dfd_err: String::new(),
             show_studio: false,
             bg_tex: None,
             icon_applied: settings_icon.clone(),
@@ -763,6 +778,7 @@ impl App {
                 i.consume_key(c | sh, Key::F),
                 i.consume_key(c | sh, Key::G),
                 i.consume_key(c, Key::Backslash),
+                i.consume_key(c | sh, Key::D),
             ]
         });
         let has = !self.docs.is_empty();
@@ -829,6 +845,9 @@ impl App {
         }
         if k[20] {
             self.toggle_split();
+        }
+        if k[21] {
+            self.open_dfd(ctx);
         }
     }
 
@@ -914,6 +933,7 @@ impl eframe::App for App {
         self.poll(ctx);
         self.poll_git();
         self.poll_todos();
+        self.poll_dfd();
         self.apply_settings(ctx);
         self.apply_icon(ctx);
         self.paint_background(ctx);
@@ -1057,6 +1077,7 @@ impl eframe::App for App {
         self.colors_ui(ctx);
         self.studio_ui(ctx);
         self.flow_window(ctx);
+        self.dfd_window(ctx);
         self.git_diff_window(ctx);
     }
 }

@@ -11,6 +11,7 @@ src/customize.rs       settings panel
 src/git.rs             git CLI wrappers + status parser (pure logic, unit tested); src/git_ui.rs = the Git tab + diff window
 src/plan_ui.rs         PLAN.md/notes helpers (add_task, toggle_task, today, scan_todos: tested) + the Plan tab
 src/flow.rs            code -> flowchart: parse, layout, SVG/Mermaid export (pure logic, tested); src/flow_ui.rs = window
+src/dfd.rs             project -> data flow diagram: scan, Context..Level 3, layout, SVG/Mermaid (pure logic, tested); src/dfd_ui.rs = window
 src/settings_io.rs     theme / settings JSON export + import (tested)
 src/vim.rs             Vim engine (modes, motions, operators, registers, undo): pure logic, unit tested
 src/md_preview.rs      Markdown live-preview renderer

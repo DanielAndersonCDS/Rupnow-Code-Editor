@@ -7,6 +7,8 @@ mod app;
 mod chrome;
 mod console;
 mod customize;
+mod dfd;
+mod dfd_ui;
 mod doc;
 mod editor;
 mod explorer;

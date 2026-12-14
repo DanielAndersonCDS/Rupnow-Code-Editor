@@ -124,6 +124,17 @@ decisions, loops, branches and returns. Works for Rust, C, C++, HolyC and Python
 pick another function from the list; **Copy Mermaid** / **Export Mermaid (.md)** for GitHub and docs, or **Export SVG**.
 It reads the structure of your code heuristically (no compiler involved), so unusual constructs may look simplified.
 
+## Data flow diagrams for the project
+
+`Ctrl+Shift+D` (Tools > Project DFD) reads the whole workspace and draws a **data flow diagram**, from the
+**Context** diagram down to **Level 0-3**:
+
+- **Context**: your project as a single process, with the external entities it talks to (user, OS, network, Git, toolchain).
+- **Level 0**: source modules as processes, calls between modules, and the data stores (files) they read and write.
+- **Level 1**: the functions inside one module. **Level 2 / 3**: the call tree of one function, one level deeper each time.
+- Pick the level and what to decompose at the top of the window. Processes are rounded, external entities are rectangles,
+  data stores are open-ended boxes. Click a process to jump to its code, and export SVG or Mermaid like the flowchart.
+
 ## Make it yours: themes, backgrounds, icon, every part of the UI
 
 **View > Interface studio** (also in Customize):
@@ -190,6 +201,7 @@ cargo build --release --target x86_64-pc-windows-gnu
 `F5` run · `Ctrl+B` build · `F6` check · `Shift+F5` stop · `Ctrl+S` save · `Ctrl+Shift+S` save as ·
 `Ctrl+O` open file · `Ctrl+Shift+O` open folder · `Ctrl+P` quick open · `Ctrl+N` new · `Ctrl+W` close tab ·
 `Ctrl+\` split view · `Ctrl+PgUp/PgDn` switch tab · drag a selection past the edge to auto-scroll · `Ctrl+/` toggle comment · `Tab`/`Shift+Tab` indent/dedent · `Ctrl+Shift+E` explorer ·
+`Ctrl+Shift+D` project DFD · `Ctrl+Shift+F` flowchart ·
 `Tab` snippet / next blank · `Ctrl+,` customize · `Ctrl +/-/0` zoom
 
 ## Notes and limits
