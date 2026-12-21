@@ -263,7 +263,7 @@ impl App {
                 ui.label(small(n.to_string(), p[YELLOW]));
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.label(small(format!("Catppuccin {}", FLAVORS[self.s.flavor.min(3)]), p[OV0]));
+                ui.label(small(FLAVORS[self.s.flavor.min(FLAVORS.len() - 1)].to_string(), p[OV0]));
                 if self.git.repo {
                     let dirty = self.git.changes.len();
                     let mut t = format!("git: {}", self.git.branch);
@@ -412,7 +412,7 @@ impl App {
             egui::Window::new("About Rupnow").open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
                 ui.label(format!("Rupnow {}", env!("CARGO_PKG_VERSION")));
                 ui.label("A light, fast editor for Rust, C and Python.");
-                ui.label("Theme: Catppuccin.");
+                ui.label("Themes: Catppuccin, Bloomberg, NASA, TradingView.");
             });
             if !open {
                 self.show_about = false;
@@ -429,7 +429,7 @@ impl App {
         let cols = self.s.tok_colors(&p);
         let mut open = true;
         egui::Window::new("Editor colors").open(&mut open).default_width(440.0).show(ctx, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Theme");
                 for (i, n) in FLAVORS.iter().enumerate() {
                     if ui.selectable_label(self.s.flavor == i, *n).clicked() {

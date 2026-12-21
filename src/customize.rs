@@ -20,9 +20,9 @@ impl App {
         ui.separator();
         egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
             egui::CollapsingHeader::new("Theme").default_open(true).show(ui, |ui| {
-                egui::ComboBox::from_label("Flavor").selected_text(format!("Catppuccin {}", FLAVORS[self.s.flavor.min(3)])).show_ui(ui, |ui| {
+                egui::ComboBox::from_label("Theme").selected_text(FLAVORS[self.s.flavor.min(FLAVORS.len() - 1)]).show_ui(ui, |ui| {
                     for (i, f) in FLAVORS.iter().enumerate() {
-                        ui.selectable_value(&mut self.s.flavor, i, format!("Catppuccin {f}"));
+                        ui.selectable_value(&mut self.s.flavor, i, *f);
                     }
                 });
                 egui::ComboBox::from_label("Editor background").selected_text(["Base", "Mantle", "Crust"][self.s.editor_bg.min(2)]).show_ui(ui, |ui| {
@@ -38,7 +38,7 @@ impl App {
                         if self.s.custom_accent.is_none() && self.s.accent == i {
                             ui.painter().rect_stroke(rect.expand(2.0), self.s.rounding.min(8.0), Stroke::new(2.0, p[TEXT]));
                         }
-                        if resp.on_hover_text(NAMES[i]).clicked() {
+                        if resp.on_hover_text(accent_name(self.s.flavor, i)).clicked() {
                             self.s.accent = i;
                             self.s.custom_accent = None;
                         }
