@@ -135,6 +135,16 @@ It reads the structure of your code heuristically (no compiler involved), so unu
 - Pick the level and what to decompose at the top of the window. Processes are rounded, external entities are rectangles,
   data stores are open-ended boxes. Click a process to jump to its code, and export SVG or Mermaid like the flowchart.
 
+## Diagram studio (flowchart / DFD / activity)
+
+**Tools > Diagram studio...** is a small builder for diagrams that are not generated from code:
+
+- Pick **Flowchart**, **DFD** or **Activity** and add nodes from the palette.
+- Drag boxes on the canvas, **Auto layout** to tidy them, click a node to edit its label and kind,
+  **Link from here** then click another node to add an arrow.
+- Edit edge labels in the right panel, **Copy Mermaid**, **Export SVG**, or **Save / Load JSON**
+  to keep the diagram.
+
 ## Make it yours: themes, backgrounds, icon, every part of the UI
 
 **View > Interface studio** (also in Customize):
@@ -154,6 +164,22 @@ It reads the structure of your code heuristically (no compiler involved), so unu
 `.in .out .ans .json .toml .yaml .yml .ini .cfg .conf .csv .tsv .log` open with data highlighting (comments, strings, numbers,
 `key = value`, `[sections]`). Practice-problem style: put **`name.in` next to `name.c`** (or `input.txt`) and F5 feeds it to the
 program's stdin automatically (the console shows `stdin <- name.in`). Turn off in Customize > Toolchains.
+
+## Jupyter notebooks (.ipynb)
+
+Open a `.ipynb` file like any other file. Rupnow shows the notebook as separate cell boxes, Colab-style:
+
+- Each box has its cell type (Code / Markdown / Raw), **Run**, **Up**, **Down** and **×** (delete).
+  Markdown cells render, and a click puts them back into edit mode.
+- **+ Code** / **+ Markdown** at the bottom add cells. Code cells are highlighted as Python.
+- The **Run** button in a cell executes the code cells up to that one (so it sees the cells above it);
+  the main **Run** (`F5`) executes all code cells, with the usual venv / auto-install behavior.
+- Saved outputs (stdout/stderr, results, errors, PNG/JPEG images) are shown under each cell, Colab-style;
+  HTML outputs collapse and SVG images show a note. Editing a cell hides its old output.
+- Saving writes the notebook JSON back. Outputs, execution counts and metadata of cells whose source did
+  not change are preserved (even if you move the cell); edited cells start fresh.
+- The document is still stored as the `# %% [markdown]` / `# %% [code]` text view, so it also works in the
+  plain editor and in split view. Saving a plain Python tab as `.ipynb` wraps it into a notebook.
 
 ## Compilers: installed for you, and updatable
 

@@ -1,4 +1,5 @@
 //! One open file (a tab).
+use crate::notebook::Notebook;
 use crate::syntax::Lang;
 use crate::vim::Vim;
 use eframe::egui;
@@ -13,6 +14,8 @@ pub struct Doc {
     pub dirty: bool,
     pub crlf: bool,
     pub lang: Lang,
+    /// Set for Jupyter notebooks: `text` is the editable view, this is the JSON model.
+    pub notebook: Option<Notebook>,
     /// cursor (line, column), 1-based
     pub cur: (usize, usize),
     pub untitled: usize,
@@ -44,7 +47,7 @@ impl Doc {
             Lang::Data => "",
             Lang::Text => "",
         };
-        Doc { id, path: None, scratch: None, text: text.to_string(), dirty: false, crlf: false, lang, cur: (1, 1), untitled: n, stops: Vec::new(), vim: Vim::default(), scroll: (0.0, 0.0), auto: (0.0, 0.0) }
+        Doc { id, path: None, scratch: None, text: text.to_string(), dirty: false, crlf: false, lang, notebook: None, cur: (1, 1), untitled: n, stops: Vec::new(), vim: Vim::default(), scroll: (0.0, 0.0), auto: (0.0, 0.0) }
     }
 
     pub fn open(id: u64, path: PathBuf) -> Result<Doc, String> {
@@ -57,7 +60,14 @@ impl Doc {
         let crlf = raw.contains("\r\n");
         let text = if crlf { raw.replace("\r\n", "\n") } else { raw };
         let lang = Lang::from_path(&path);
-        Ok(Doc { id, path: Some(path), scratch: None, text, dirty: false, crlf, lang, cur: (1, 1), untitled: 0, stops: Vec::new(), vim: Vim::default(), scroll: (0.0, 0.0), auto: (0.0, 0.0) })
+        let mut doc = Doc { id, path: Some(path.clone()), scratch: None, text, dirty: false, crlf, lang, notebook: None, cur: (1, 1), untitled: 0, stops: Vec::new(), vim: Vim::default(), scroll: (0.0, 0.0), auto: (0.0, 0.0) };
+        if path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("ipynb")).unwrap_or(false) {
+            let nb = Notebook::parse(&doc.text).map_err(|e| format!("{}: {e}", path.display()))?;
+            doc.text = nb.to_text();
+            doc.lang = Lang::Python; // the view is valid Python (markdown cells are comments)
+            doc.notebook = Some(nb);
+        }
+        Ok(doc)
     }
 
     /// File name, or `untitled_N.ext` (underscore so rustc accepts it as a crate name).

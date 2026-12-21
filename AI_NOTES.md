@@ -12,9 +12,12 @@ src/git.rs             git CLI wrappers + status parser (pure logic, unit tested
 src/plan_ui.rs         PLAN.md/notes helpers (add_task, toggle_task, today, scan_todos: tested) + the Plan tab
 src/flow.rs            code -> flowchart: parse, layout, SVG/Mermaid export (pure logic, tested); src/flow_ui.rs = window
 src/dfd.rs             project -> data flow diagram: scan, Context..Level 3, layout, SVG/Mermaid (pure logic, tested); src/dfd_ui.rs = window
+src/diagram.rs         hand-built diagram model (flowchart/DFD/activity): layout, JSON, SVG/Mermaid (tested); src/diagram_ui.rs = studio
 src/settings_io.rs     theme / settings JSON export + import (tested)
 src/vim.rs             Vim engine (modes, motions, operators, registers, undo): pure logic, unit tested
 src/md_preview.rs      Markdown live-preview renderer
+src/notebook.rs        .ipynb <-> editable percent-format text; keeps outputs of unchanged cells (tested)
+src/notebook_ui.rs     Colab-style cell boxes for notebooks (edit, add/remove/move, run a cell)
 src/snippets.rs        Tab snippet templates + expander (pure logic, unit tested; add snippets here)
 src/doc.rs             Doc (an open file) + hello-world templates
 src/settings.rs        Settings struct, config/data/temp dirs, load/save

@@ -102,6 +102,10 @@ impl App {
                         ui.close_menu();
                         self.open_dfd(ctx);
                     }
+                    if ui.button("Diagram studio (flowchart / DFD / activity)...").clicked() {
+                        ui.close_menu();
+                        self.diagram_open = true;
+                    }
                     if ui.button("Git panel                   Ctrl+Shift+G").clicked() {
                         ui.close_menu();
                         self.s.show_explorer = true;
@@ -174,10 +178,15 @@ impl App {
                         if ui.button("Build").clicked() {
                             self.start(ctx, Kind::Build);
                         }
-                        let label = match lang {
-                            Lang::Text | Lang::Data => "Run  F5".to_string(),
-                            Lang::Markdown => "Preview  F5".to_string(),
-                            _ => format!("Run {}  F5", lang.name()),
+                        let is_nb = self.docs.get(self.cur()).map(|d| d.notebook.is_some()).unwrap_or(false);
+                        let label = if is_nb {
+                            "Run notebook  F5".to_string()
+                        } else {
+                            match lang {
+                                Lang::Text | Lang::Data => "Run  F5".to_string(),
+                                Lang::Markdown => "Preview  F5".to_string(),
+                                _ => format!("Run {}  F5", lang.name()),
+                            }
                         };
                         let run = egui::Button::new(RichText::new(label).color(p[BASE]).strong()).fill(self.s.uc("run", p[GREEN]));
                         if ui.add(run).on_hover_text("Build (if needed), install what is missing, and run").clicked() {
@@ -270,7 +279,8 @@ impl App {
                     ui.label(small(t, p[MAUVE]));
                 }
                 if let Some(d) = self.docs.get(self.cur()) {
-                    ui.label(small(format!("Ln {}, Col {}   {}", d.cur.0, d.cur.1, d.lang.name()), p[SUB0]));
+                    let nb = if d.notebook.is_some() { " (notebook)" } else { "" };
+                    ui.label(small(format!("Ln {}, Col {}   {}{nb}", d.cur.0, d.cur.1, d.lang.name()), p[SUB0]));
                     if self.s.vim_mode {
                         let c = match d.vim.mode {
                             crate::vim::Mode::Insert => p[GREEN],

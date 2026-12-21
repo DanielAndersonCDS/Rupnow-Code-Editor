@@ -31,6 +31,12 @@ pub struct App {
     applied: Option<Settings>,
     saved: Settings,
     pub(crate) docs: Vec<Doc>,
+    /// Temporary .py script written for the running notebook (deleted when the job ends).
+    pub(crate) nb_tmp: Option<PathBuf>,
+    /// When set, run the notebook's code cells only up to this one ("Run" in a cell).
+    pub(crate) nb_run_until: Option<usize>,
+    /// Decoded notebook output images, by content hash.
+    pub(crate) nb_images: HashMap<u64, egui::TextureHandle>,
     pub(crate) active: usize,
     /// Document shown in the second (right) pane, by id. None = one pane.
     pub(crate) split: Option<u64>,
@@ -104,6 +110,12 @@ pub struct App {
     pub(crate) dfd_parent: usize,
     pub(crate) dfd_zoom: f32,
     pub(crate) dfd_err: String,
+    // diagram studio
+    pub(crate) diagram_open: bool,
+    pub(crate) diagram: crate::diagram::Diagram,
+    pub(crate) diagram_sel: Option<usize>,
+    pub(crate) diagram_link: Option<usize>,
+    pub(crate) diagram_edge: Option<usize>,
     // look & feel
     pub(crate) show_studio: bool,
     bg_tex: Option<(String, Option<(egui::TextureHandle, [f32; 2])>)>,
@@ -149,6 +161,9 @@ impl App {
             s,
             applied: None,
             docs: Vec::new(),
+            nb_tmp: None,
+            nb_run_until: None,
+            nb_images: HashMap::new(),
             active: 0,
             split: None,
             split_ratio: 0.5,
@@ -216,6 +231,11 @@ impl App {
             dfd_parent: 0,
             dfd_zoom: 1.0,
             dfd_err: String::new(),
+            diagram_open: false,
+            diagram: crate::diagram::Diagram::default(),
+            diagram_sel: None,
+            diagram_link: None,
+            diagram_edge: None,
             show_studio: false,
             bg_tex: None,
             icon_applied: settings_icon.clone(),
@@ -343,14 +363,40 @@ impl App {
             }
         };
         let Some(path) = target else { return false };
+        let is_nb = path.extension().and_then(|e| e.to_str()).map(|e| e.eq_ignore_ascii_case("ipynb")).unwrap_or(false);
         let doc = &mut self.docs[idx];
-        let data = if doc.crlf { doc.text.replace('\n', "\r\n") } else { doc.text.clone() };
-        match std::fs::write(&path, data) {
+        let data = if is_nb {
+            match &doc.notebook {
+                // Untouched notebook: keep the file exactly as it was.
+                Some(nb) if doc.text == nb.to_text() => nb.raw_json().to_string(),
+                Some(nb) => crate::notebook::to_ipynb(&doc.text, nb),
+                None => crate::notebook::wrap_text(&doc.text),
+            }
+        } else if doc.notebook.is_some() {
+            // A notebook saved under another name: the text view is valid Python.
+            doc.text.clone()
+        } else if doc.crlf {
+            doc.text.replace('\n', "\r\n")
+        } else {
+            doc.text.clone()
+        };
+        match std::fs::write(&path, data.as_bytes()) {
             Ok(_) => {
                 let lang = Lang::from_path(&path);
                 doc.path = Some(path);
                 if lang != Lang::Text {
                     doc.lang = lang;
+                }
+                if is_nb {
+                    // Re-read what we wrote: the next save compares against the saved
+                    // state, and a plain Python tab saved as .ipynb becomes a notebook.
+                    if let Ok(nb) = crate::notebook::Notebook::parse(&data) {
+                        if doc.notebook.is_none() {
+                            doc.text = nb.to_text();
+                            doc.lang = Lang::Python;
+                        }
+                        doc.notebook = Some(nb);
+                    }
                 }
                 doc.dirty = false;
                 self.tree_cache.clear();
@@ -404,6 +450,9 @@ impl App {
                 self.split = None;
                 self.focus_pane = 0;
             }
+        }
+        if self.docs.iter().all(|d| d.notebook.is_none()) {
+            self.nb_images.clear();
         }
     }
 
@@ -637,10 +686,11 @@ impl App {
         if self.running {
             return;
         }
-        let (lang, file, label) = match kind {
-            Kind::Install => (Lang::Text, PathBuf::new(), "Installing toolchains".to_string()),
-            Kind::Update => (Lang::Text, PathBuf::new(), "Updating toolchains".to_string()),
-            Kind::InstallHolyC => (Lang::Text, PathBuf::new(), "Installing the HolyC compiler".to_string()),
+        let run_until = self.nb_run_until.take();
+        let (lang, file, label, nb_tmp) = match kind {
+            Kind::Install => (Lang::Text, PathBuf::new(), "Installing toolchains".to_string(), None),
+            Kind::Update => (Lang::Text, PathBuf::new(), "Updating toolchains".to_string(), None),
+            Kind::InstallHolyC => (Lang::Text, PathBuf::new(), "Installing the HolyC compiler".to_string(), None),
             _ => {
                 if self.docs.is_empty() {
                     self.console.line(Level::Info, "Open or create a file first.");
@@ -659,7 +709,7 @@ impl App {
                 }
                 let d = &mut self.docs[idx];
                 let lang = if d.is_cargo_toml() { Lang::Rust } else { d.lang };
-                let file = match d.path.clone() {
+                let mut file = match d.path.clone() {
                     Some(p) => p,
                     None => {
                         let dir = settings::temp_dir().join("scratch");
@@ -670,14 +720,37 @@ impl App {
                         p
                     }
                 };
+                // Notebooks run as a plain Python script made from their code cells.
+                let mut nb_tmp = None;
+                if d.notebook.is_some() {
+                    let code = match run_until {
+                        Some(c) => crate::notebook::code_cells_until(&d.text, c),
+                        None => crate::notebook::code_cells(&d.text),
+                    };
+                    let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "notebook".to_string());
+                    let name = format!(".{stem}.rupnow.py");
+                    let mut tmp = file.parent().map(|p| p.join(&name)).unwrap_or_else(|| settings::temp_dir().join(&name));
+                    if std::fs::write(&tmp, &code).is_err() {
+                        tmp = settings::temp_dir().join(&name);
+                        let _ = std::fs::write(&tmp, &code);
+                    }
+                    if tmp.is_file() {
+                        file = tmp.clone();
+                        nb_tmp = Some(tmp);
+                    }
+                }
                 let verb = match kind {
                     Kind::Run => "Running",
                     Kind::Build => "Building",
                     _ => "Checking",
                 };
-                (lang, file.clone(), format!("{verb} {}", d.title()))
+                (lang, file.clone(), format!("{verb} {}", d.title()), nb_tmp)
             }
         };
+        if let Some(old) = self.nb_tmp.take() {
+            let _ = std::fs::remove_file(old);
+        }
+        self.nb_tmp = nb_tmp;
         self.search_roots = file.parent().map(|p| vec![p.to_path_buf()]).unwrap_or_default();
         self.diags.clear();
         self.console.clear();
@@ -731,6 +804,9 @@ impl App {
             self.rx = None;
             self.tree_cache.clear();
             self.git_stale = true;
+            if let Some(p) = self.nb_tmp.take() {
+                let _ = std::fs::remove_file(p);
+            }
             if matches!(self.job_kind, Kind::Install | Kind::Update | Kind::InstallHolyC) {
                 self.refresh_tools(ctx);
             }
@@ -881,8 +957,13 @@ impl App {
             });
         }
         let mut acts: Vec<EditorAction> = Vec::new();
+        let mut nacts: Vec<crate::notebook_ui::NAction> = Vec::new();
         let mut jump = if self.cur() == idx { self.jump.take() } else { None };
-        editor::show(ui, &mut self.docs[idx], &mut self.s, &self.diags, &mut jump, &mut acts);
+        if self.docs[idx].notebook.is_some() {
+            crate::notebook_ui::show(ui, &mut self.docs[idx], &mut self.s, &mut nacts, &mut self.nb_images);
+        } else {
+            editor::show(ui, &mut self.docs[idx], &mut self.s, &self.diags, &mut jump, &mut acts);
+        }
         if jump.is_some() {
             self.jump = jump;
         }
@@ -891,6 +972,18 @@ impl App {
         }
         for a in acts {
             self.editor_action(idx, a);
+        }
+        for a in nacts {
+            match a {
+                crate::notebook_ui::NAction::Focus => self.focus_pane = pane,
+                crate::notebook_ui::NAction::RunCell(c) => {
+                    if !self.running {
+                        self.focus_pane = pane;
+                        self.nb_run_until = Some(c);
+                        self.start(ui.ctx(), Kind::Run);
+                    }
+                }
+            }
         }
     }
 
@@ -1078,6 +1171,7 @@ impl eframe::App for App {
         self.studio_ui(ctx);
         self.flow_window(ctx);
         self.dfd_window(ctx);
+        self.diagram_window(ctx);
         self.git_diff_window(ctx);
     }
 }
