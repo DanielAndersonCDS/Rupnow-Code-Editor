@@ -31,7 +31,7 @@ It runs on **Windows and Linux** and is **MIT licensed**.
 - **Diagrams** - flowcharts from your code, project-level data flow diagrams (Context to Level 3), and a
   diagram studio for hand-built flowcharts, DFDs and activity diagrams.
 - **Project tools in the side panel** - Git, `PLAN.md` / notes, and a TODO/FIXME scanner.
-- **Nine built-in themes** and an interface studio for colors, fonts, spacing, backgrounds and the app icon.
+- **Ten built-in themes** and an interface studio for colors, fonts, spacing, backgrounds and the app icon.
 - **No terminal window** - on Windows the editor is a GUI app and compilers/pip run hidden; on Linux it detaches
   from the terminal when launched from one.
 
@@ -213,8 +213,8 @@ The **Plan** tab (side panel) keeps you organized without leaving the editor:
 
 Built-in themes: the four Catppuccin flavors plus **Bloomberg** (black terminal, amber text), **NASA**
 (deep-space navy with NASA red and blue), **TradingView** (its dark chart palette with the signature blue),
-**SpaceX** (stainless-steel monochrome on near-black with electric blue) and **Old Money** (ivory paper,
-forest-green ink, burgundy, gold and navy).
+**SpaceX** (stainless-steel monochrome on near-black with electric blue), **Old Money** (ivory paper,
+forest-green ink, burgundy, gold and navy) and **Matrix** (black terminal, phosphor-green code, red-pill errors).
 
 **View > Interface studio** (also in Customize):
 

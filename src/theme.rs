@@ -13,7 +13,7 @@ pub const NAMES: [&str; 14] = [
     "Rosewater", "Flamingo", "Pink", "Mauve", "Red", "Maroon", "Peach", "Yellow", "Green", "Teal",
     "Sky", "Sapphire", "Blue", "Lavender",
 ];
-pub const FLAVORS: [&str; 9] = ["Mocha", "Macchiato", "Frappé", "Latte", "Bloomberg", "NASA", "TradingView", "SpaceX", "Old Money"];
+pub const FLAVORS: [&str; 10] = ["Mocha", "Macchiato", "Frappé", "Latte", "Bloomberg", "NASA", "TradingView", "SpaceX", "Old Money", "Matrix"];
 pub const PINK: usize = 2;
 pub const MAUVE: usize = 3;
 pub const RED: usize = 4;
@@ -29,6 +29,7 @@ pub const TEXT: usize = 14;
 pub const SUB1: usize = 15;
 pub const SUB0: usize = 16;
 pub const OV2: usize = 17;
+pub const OV1: usize = 18;
 pub const OV0: usize = 19;
 pub const S2: usize = 20;
 pub const S1: usize = 21;
@@ -37,7 +38,7 @@ pub const BASE: usize = 23;
 pub const MANTLE: usize = 24;
 pub const CRUST: usize = 25;
 
-pub const PALS: [[u32; 26]; 9] = [
+pub const PALS: [[u32; 26]; 10] = [
     [0xf5e0dc, 0xf2cdcd, 0xf5c2e7, 0xcba6f7, 0xf38ba8, 0xeba0ac, 0xfab387, 0xf9e2af, 0xa6e3a1, 0x94e2d5, 0x89dceb, 0x74c7ec, 0x89b4fa, 0xb4befe,
      0xcdd6f4, 0xbac2de, 0xa6adc8, 0x9399b2, 0x7f849c, 0x6c7086, 0x585b70, 0x45475a, 0x313244, 0x1e1e2e, 0x181825, 0x11111b],
     [0xf4dbd6, 0xf0c6c6, 0xf5bde6, 0xc6a0f6, 0xed8796, 0xee99a0, 0xf5a97f, 0xeed49f, 0xa6da95, 0x8bd5ca, 0x91d7e3, 0x7dc4e4, 0x8aadf4, 0xb7bdf8,
@@ -61,6 +62,9 @@ pub const PALS: [[u32; 26]; 9] = [
     // Old Money: ivory paper, forest-green ink, burgundy, gold and navy (light theme).
     [0xd9a5a0, 0xc77b6e, 0xa64d6b, 0x2e5a44, 0x7a1f2b, 0x5c1620, 0xb5652d, 0xb08d57, 0x3e5f44, 0x2f5d62, 0x5a7d8c, 0x2c3e5c, 0x1f3a5f, 0x6b5b73,
      0x23301f, 0x4a4636, 0x6b6350, 0x7a7059, 0x92876d, 0xa79b80, 0xddd2bc, 0xcfc2a8, 0xc0b196, 0xf7f2e7, 0xefe8d8, 0xe5dcc8],
+    // Matrix: black terminal, phosphor-green code, the red pill for errors.
+    [0xb8ffb8, 0x7dff7d, 0x39ff88, 0x00ff41, 0xff3b3b, 0x8f0011, 0x7dff7d, 0xb8ff00, 0x00b33c, 0x00ffaa, 0x66ffcc, 0x00cc66, 0x00ffd5, 0x99ff99,
+     0xb8ffb8, 0x00cc33, 0x00a62a, 0x00a62a, 0x007a1f, 0x005c17, 0x0f3d18, 0x0a2a10, 0x061a0a, 0x030803, 0x000000, 0x010401],
 ];
 
 pub fn hex(h: u32) -> Color32 {
@@ -105,6 +109,7 @@ pub fn tok_slot(flavor: usize, i: usize) -> usize {
         6 => [OV2, PEACH, PEACH, MAUVE, TEAL, BLUE, YELLOW, MAROON, PINK, SUB0, RED][i],
         7 => [OV0, SUB1, PEACH, MAUVE, SKY, BLUE, YELLOW, MAROON, PINK, SUB0, RED][i],
         8 => [OV0, RED, PEACH, BLUE, YELLOW, SAPPHIRE, TEAL, MAROON, PINK, SUB0, RED][i],
+        9 => [OV1, GREEN, PEACH, MAUVE, YELLOW, BLUE, SAPPHIRE, MAROON, PINK, SKY, RED][i],
         _ => TOKS[i].1,
     }
 }
@@ -274,6 +279,8 @@ mod tests {
         assert_eq!(tok_slot(7, 1), SUB1); // SpaceX: stainless strings
         assert_eq!(tok_slot(8, 3), BLUE); // Old Money: navy keywords
         assert_eq!(tok_slot(8, 1), RED); // Old Money: burgundy strings
+        assert_eq!(tok_slot(9, 3), MAUVE); // Matrix: phosphor-green keywords
+        assert!(!is_light(9));
     }
 }
 
